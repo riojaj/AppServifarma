@@ -1,10 +1,13 @@
 package com.example.proyecto.app.auth;
 
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.SesionUsuario;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.repository.SesionUsuarioRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.security.JwtUtil;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
+import com.example.proyecto.app.util.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +28,8 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final SesionUsuarioRepository sesionRepository; // ⬅️ Nuevo
+    private final AuditoriaRegistroService auditoriaRegistroService;
+    private final SecurityUtils securityUtils;
 
     @Override
     @Transactional  // ⬅️ CAMBIADO: quitamos readOnly para poder guardar
@@ -32,21 +37,24 @@ public class AuthServiceImpl implements AuthService {
         log.debug("Intento de autenticación para usuario: {}", request.getUsuario());
 
         // 1. Buscar usuario
-        Usuario usuario = usuarioRepository.findByUsuario(request.getUsuario())
-                .orElseThrow(() -> {
-                    log.warn("Usuario no encontrado: {}", request.getUsuario());
-                    return new AuthException("Usuario o contraseña incorrectos");
-                });
+        Usuario usuario = usuarioRepository.findByUsuario(request.getUsuario()).orElse(null);
+        if (usuario == null) {
+            log.warn("Usuario no encontrado: {}", request.getUsuario());
+            registrarLoginFallido(null, request.getUsuario(), "Usuario no encontrado");
+            throw new AuthException("Usuario o contraseña incorrectos");
+        }
 
         // 2. Verificar activo
         if (!usuario.getActivo()) {
             log.warn("Usuario inactivo: {}", request.getUsuario());
+            registrarLoginFallido(usuario.getId(), usuario.getUsuario(), "Usuario inactivo");
             throw new AuthException("Usuario inactivo. Contacte al administrador.");
         }
 
         // 3. Verificar contraseña
         if (!passwordEncoder.matches(request.getContrasena(), usuario.getContrasena())) {
             log.warn("Contraseña incorrecta para usuario: {}", request.getUsuario());
+            registrarLoginFallido(usuario.getId(), usuario.getUsuario(), "Contraseña incorrecta");
             throw new AuthException("Usuario o contraseña incorrectos");
         }
 
@@ -77,6 +85,15 @@ public class AuthServiceImpl implements AuthService {
 
         log.info("✅ Autenticación exitosa para usuario: {} (sesión ID: {})", 
                   request.getUsuario(), sesion.getId());
+
+        try {
+            auditoriaRegistroService.registrarEventoAutenticacion(
+                    usuario.getId(), usuario.getUsuario(), AuditoriaEvento.Accion.LOGIN_EXITOSO,
+                    "AUTENTICACION", "Inicio de sesión exitoso", null,
+                    "rol=" + usuario.getRol().getNombre().toUpperCase());
+        } catch (Exception e) {
+            log.error("Error al registrar auditoría de login exitoso: {}", e.getMessage());
+        }
 
         // 7. Construir respuesta
         return AuthResponse.builder()
@@ -137,8 +154,27 @@ public class AuthServiceImpl implements AuthService {
             sesionRepository.invalidarSesionPorToken(token);
             log.info("✅ Sesión invalidada correctamente para token: {}", 
                      token.substring(0, Math.min(token.length(), 10)) + "...");
+
+            try {
+                Usuario usuario = securityUtils.getUsuarioAutenticado();
+                auditoriaRegistroService.registrarEventoAutenticacion(
+                        usuario.getId(), usuario.getUsuario(), AuditoriaEvento.Accion.LOGOUT,
+                        "AUTENTICACION", "Cierre de sesión", null, null);
+            } catch (Exception e) {
+                log.debug("No se pudo registrar la auditoría de cierre de sesión: {}", e.getMessage());
+            }
         } else {
             log.warn("⚠️ Token nulo o vacío al intentar cerrar sesión");
+        }
+    }
+
+    private void registrarLoginFallido(Integer usuarioId, String usuarioNombre, String motivo) {
+        try {
+            auditoriaRegistroService.registrarEventoAutenticacion(
+                    usuarioId, usuarioNombre, AuditoriaEvento.Accion.LOGIN_FALLIDO,
+                    "AUTENTICACION", motivo, null, null);
+        } catch (Exception e) {
+            log.error("Error al registrar auditoría de login fallido: {}", e.getMessage());
         }
     }
 }

@@ -122,14 +122,6 @@ export const routes: Routes = [
           { path: '', redirectTo: 'listar', pathMatch: 'full' }
         ]
       },
-      {
-        path: 'bitacora',
-        children: [
-          { path: 'listar', loadComponent: () => import('./features/bitacora/listar/listar').then(m => m.ListarComponent) },
-          { path: '', redirectTo: 'listar', pathMatch: 'full' }
-        ]
-      },
-
       // ============================================================
       // REPORTES, ESTADÍSTICAS Y AUDITORÍA
       // ============================================================
@@ -161,10 +153,30 @@ export const routes: Routes = [
         loadComponent: () => import('./features/estadisticas/dashboard/dashboard').then(m => m.DashboardEstadisticasComponent)
       },
       {
+        // RF34: módulo unificado de auditoría (solo administrador)
         path: 'auditoria',
-        loadComponent: () => import('./features/auditoria/auditoria/auditoria')
-          .then(m => m.AuditoriaComponent),
-        canActivate: [AuthGuard]
+        loadComponent: () => import('./features/auditoria/auditoria-shell/auditoria-shell')
+          .then(m => m.AuditoriaShellComponent),
+        canActivate: [AuthGuard],
+        data: { roles: ['admin'] },
+        children: [
+          {
+            path: 'registros',
+            loadComponent: () => import('./features/auditoria/bitacora/bitacora')
+              .then(m => m.BitacoraAuditoriaComponent)
+          },
+          {
+            path: 'resumen',
+            loadComponent: () => import('./features/auditoria/resumen/resumen')
+              .then(m => m.AuditoriaResumenComponent)
+          },
+          {
+            path: 'comunicaciones',
+            loadComponent: () => import('./features/bitacora/listar/listar')
+              .then(m => m.ListarComponent)
+          },
+          { path: '', redirectTo: 'registros', pathMatch: 'full' }
+        ]
       },
 
       // ============================================================

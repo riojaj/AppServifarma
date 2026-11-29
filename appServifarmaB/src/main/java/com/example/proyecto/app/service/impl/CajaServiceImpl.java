@@ -4,7 +4,7 @@ import com.example.proyecto.app.dto.request.AperturaCajaRequest;
 import com.example.proyecto.app.dto.request.CierreCajaRequest;
 import com.example.proyecto.app.dto.response.CajaResponse;
 import com.example.proyecto.app.dto.response.CierreCajaResponse;
-import com.example.proyecto.app.entity.BitacoraComunicacion;
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Caja;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.entity.Venta;
@@ -14,7 +14,7 @@ import com.example.proyecto.app.mapper.CajaMapper;
 import com.example.proyecto.app.repository.CajaRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.VentaRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.CajaService;
 
 
@@ -40,7 +40,7 @@ public class CajaServiceImpl implements CajaService {
     private final UsuarioRepository usuarioRepository;
     private final VentaRepository ventaRepository;
     private final CajaMapper cajaMapper;
-    private final BitacoraComunicacionService bitacoraService;
+    private final AuditoriaRegistroService auditoriaRegistroService;
  
 
     // ==============================
@@ -76,28 +76,15 @@ public class CajaServiceImpl implements CajaService {
         log.info("Caja abierta: ID {}, Usuario: {}, Monto inicial: {}",
                 saved.getId(), usuario.getUsuario(), saved.getMontoApertura());
 
-        // ==============================================================
-        // CREAR MENSAJE EN BITÁCORA
-        // ==============================================================
         try {
-            String mensaje = String.format(
-                    "💰 Caja abierta por %s - Monto inicial: S/ %.2f",
-                    usuario.getUsuario(),
-                    saved.getMontoApertura()
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(usuario.getId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para apertura de caja #{}", saved.getId());
+            auditoriaRegistroService.registrar(
+                    AuditoriaEvento.Accion.APERTURA_CAJA, "CAJA",
+                    "Apertura de caja por " + usuario.getUsuario(),
+                    null,
+                    "montoApertura=" + saved.getMontoApertura() + ", estado=abierta",
+                    "CAJA:" + saved.getId());
         } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para apertura de caja: {}", e.getMessage());
-            // No propagamos la excepción para no interrumpir el flujo principal
+            log.error("Error al registrar auditoría de apertura de caja: {}", e.getMessage());
         }
 
         return cajaMapper.toResponse(saved);
@@ -130,39 +117,16 @@ public class CajaServiceImpl implements CajaService {
         log.info("Caja cerrada: ID {}, Usuario: {}, Total ventas: {}, Monto declarado: {}, Diferencia: {}",
                 saved.getId(), usuario.getUsuario(), totalVentas, request.getMontoCierreDeclarado(), diferencia);
 
-        // ==============================================================
-        // CREAR MENSAJE EN BITÁCORA
-        // ==============================================================
         try {
-            String diferenciaTexto = diferencia.compareTo(BigDecimal.ZERO) >= 0
-                    ? "(Sobrante: S/ " + diferencia.abs() + ")"
-                    : "(Faltante: S/ " + diferencia.abs() + ")";
-
-            // Si la diferencia es mayor a 5 soles, se considera incidencia, sino novedad
-            BitacoraComunicacion.Tipo tipo = diferencia.abs().compareTo(new BigDecimal("5")) > 0
-                    ? BitacoraComunicacion.Tipo.incidencia
-                    : BitacoraComunicacion.Tipo.novedad;
-
-            String mensaje = String.format(
-                    "🔒 Caja cerrada por %s - Total ventas: S/ %.2f - Monto declarado: S/ %.2f - Diferencia: S/ %.2f %s",
-                    usuario.getUsuario(),
-                    totalVentas,
-                    request.getMontoCierreDeclarado(),
-                    diferencia.abs(),
-                    diferenciaTexto
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(usuario.getId())
-                            .mensaje(mensaje)
-                            .tipo(tipo)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para cierre de caja #{}", saved.getId());
+            auditoriaRegistroService.registrar(
+                    AuditoriaEvento.Accion.CIERRE_CAJA, "CAJA",
+                    "Cierre de caja por " + usuario.getUsuario(),
+                    "estado=abierta, montoApertura=" + saved.getMontoApertura(),
+                    "estado=cerrada, montoDeclarado=" + request.getMontoCierreDeclarado()
+                            + ", totalVentas=" + totalVentas + ", diferencia=" + diferencia,
+                    "CAJA:" + saved.getId());
         } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para cierre de caja: {}", e.getMessage());
+            log.error("Error al registrar auditoría de cierre de caja: {}", e.getMessage());
         }
 
         // 6. Construir respuesta

@@ -45,6 +45,42 @@
 }
 
 /* ===== FILTROS ===== */
+.comms-toolbar {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 18px;
+  padding: 0.9rem 1.1rem;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+}
+
+.comms-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.comms-stat i {
+  color: #0d9488;
+}
+
+.comms-stat strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.comms-filter .btn {
+  border-radius: 8px !important;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 .btn-group .btn.active {
   background-color: #0d9488 !important;
   color: white !important;

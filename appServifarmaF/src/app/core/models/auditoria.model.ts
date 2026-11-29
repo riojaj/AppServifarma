@@ -1,55 +1,6 @@
 // ============================================================
-// MODELOS PARA AUDITORÍA
+// MODELOS PARA EL MÓDULO DE AUDITORÍA (RF34)
 // ============================================================
-
-/** Movimiento de stock (respuesta del backend) */
-export interface MovimientoStock {
-  id: number;
-  tipoMovimiento: 'compra' | 'venta' | 'ajuste' | 'merma';
-  cantidad: number;
-  costoUnitario: number;
-  fecha: string; // LocalDateTime en formato ISO
-  usuarioId: number;
-  loteId: number;
-  usuarioNombre?: string;
-  loteCodigo?: string;
-  observacion?: string;
-}
-
-/** Venta para auditoría (respuesta del backend) */
-export interface VentaAuditoria {
-  id: number;
-  total: number;
-  fecha: string;
-  estado: 'completada' | 'anulada';
-  usuarioId: number;
-  usuarioNombre?: string;
-  cajaId?: number;
-  clienteNombre?: string;
-}
-
-/** Caja con diferencia (respuesta del backend) */
-export interface CajaDiferencia {
-  cajaId: number;
-  fechaApertura: string;
-  fechaCierre: string;
-  totalVentas: number;
-  montoDeclarado: number;
-  diferencia: number;
-  tipo: 'SOBRANTE' | 'FALTANTE';
-}
-
-/** Historial de caja por usuario (respuesta del backend) */
-export interface HistorialCaja {
-  cajaId: number;
-  fechaApertura: string;
-  fechaCierre: string | null;
-  montoApertura: number;
-  montoCierreDeclarado: number | null;
-  estado: 'abierta' | 'cerrada';
-  totalVentas?: number;
-  diferencia?: number;
-}
 
 /** Resumen de actividad (respuesta del backend) */
 export interface ResumenActividad {
@@ -65,22 +16,80 @@ export interface ResumenActividad {
   totalCajasCerradas: number;
 }
 
-/** Usuario básico para filtros */
-export interface UsuarioBasico {
+// ============================================================
+// RF34: BITÁCORA DE AUDITORÍA INMUTABLE
+// ============================================================
+
+/** Acciones críticas auditables (coinciden con el enum del backend) */
+export type AccionAuditoria =
+  | 'LOGIN_EXITOSO'
+  | 'LOGIN_FALLIDO'
+  | 'LOGOUT'
+  | 'VENTA_REGISTRADA'
+  | 'VENTA_ANULADA'
+  | 'DEVOLUCION'
+  | 'ELIMINACION_MASIVA'
+  | 'AJUSTE_STOCK'
+  | 'MERMA_STOCK'
+  | 'CAMBIO_PRECIO'
+  | 'APERTURA_CAJA'
+  | 'CIERRE_CAJA'
+  | 'USUARIO_CREADO'
+  | 'USUARIO_ACTUALIZADO'
+  | 'USUARIO_ELIMINADO'
+  | 'CAMBIO_ROL'
+  | 'CAMBIO_ESTADO_USUARIO'
+  | 'CAMBIO_CONTRASENA'
+  | 'PROVEEDOR_CREADO'
+  | 'PROVEEDOR_ACTUALIZADO'
+  | 'PROVEEDOR_ELIMINADO'
+  | 'CATEGORIA_CREADA'
+  | 'CATEGORIA_ACTUALIZADA'
+  | 'CATEGORIA_ELIMINADA'
+  | 'FABRICANTE_CREADO'
+  | 'FABRICANTE_ACTUALIZADO'
+  | 'FABRICANTE_ELIMINADO'
+  | 'PRODUCTO_CREADO'
+  | 'PRODUCTO_ACTUALIZADO'
+  | 'PRODUCTO_ELIMINADO'
+  | 'LOTE_CREADO'
+  | 'LOTE_ACTUALIZADO'
+  | 'LOTE_ELIMINADO'
+  | 'LOTE_DETERIORADO'
+  | 'LOTE_VENCIDO';
+
+/** Registro inmutable de la bitácora de auditoría */
+export interface RegistroAuditoria {
   id: number;
-  nombre: string;
+  usuarioId: number | null;
+  usuarioNombre: string | null;
+  fechaHora: string;
+  ip: string | null;
+  dispositivo: string | null;
+  modulo: string | null;
+  accion: AccionAuditoria;
+  descripcion: string | null;
+  valorAnterior: string | null;
+  valorNuevo: string | null;
+  referencia: string | null;
 }
 
-/** Evento de auditoría general (Bitácora) - T7 */
-export interface EventoAuditoria {
-  id: number;
-  usuario: {
-    id: number;
-    nombreCompleto: string;
-    usuario: string;
-  } | null; // Porque puede venir nulo o con la relación cargada
-  fechaHora: string;
-  mensaje: string;
-  tipo: string;
-  leido: boolean;
+/** Página de resultados de la bitácora */
+export interface PaginaAuditoria {
+  contenido: RegistroAuditoria[];
+  totalRegistros: number;
+  pagina: number;
+  tamano: number;
+  totalPaginas: number;
+  aniosRetencion: number;
+}
+
+/** Filtros de consulta de la bitácora */
+export interface FiltroAuditoria {
+  usuarioId?: number | null;
+  accion?: AccionAuditoria | null;
+  inicio?: string | null;
+  fin?: string | null;
+  pagina?: number;
+  tamano?: number;
 }

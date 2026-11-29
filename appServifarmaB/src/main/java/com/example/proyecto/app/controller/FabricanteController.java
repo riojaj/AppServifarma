@@ -18,13 +18,14 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/fabricantes")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('ADMIN','VENDEDOR')")
 public class FabricanteController {
 
     private final FabricanteService fabricanteService;
 
     // ==============================
     // OPERACIONES DE CREACIÓN Y ACTUALIZACIÓN
-    // ==============================
+    // ==============================z
 
     @PostMapping
     public ResponseEntity<FabricanteResponse> crearFabricante(@Valid @RequestBody FabricanteRequest request) {

@@ -2,15 +2,14 @@ package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.ProveedorRequest;
 import com.example.proyecto.app.dto.response.ProveedorResponse;
-import com.example.proyecto.app.entity.BitacoraComunicacion;
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Proveedor;
 import com.example.proyecto.app.exception.DuplicadoException;
 import com.example.proyecto.app.exception.ResourceNotFoundException;
 import com.example.proyecto.app.mapper.ProveedorMapper;
 import com.example.proyecto.app.repository.ProveedorRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.ProveedorService;
-import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,8 +28,7 @@ public class ProveedorServiceImpl implements ProveedorService {
 
     private final ProveedorRepository proveedorRepository;
     private final ProveedorMapper proveedorMapper;
-    private final BitacoraComunicacionService bitacoraService;
-    private final SecurityUtils securityUtils;
+    private final AuditoriaRegistroService auditoriaRegistroService;
 
     // ==============================
     // OPERACIONES CRUD BÁSICAS
@@ -48,29 +46,12 @@ public class ProveedorServiceImpl implements ProveedorService {
         Proveedor saved = proveedorRepository.save(proveedor);
         log.info("Proveedor creado: {} (RUC: {})", saved.getRazonSocial(), saved.getRuc());
 
-        // ==============================================================
-        // MENSAJE AUTOMÁTICO EN BITÁCORA
-        // ==============================================================
-        try {
-            String mensaje = String.format(
-                    "🚚 Nuevo proveedor: %s (RUC: %s) - Contacto: %s",
-                    saved.getRazonSocial(),
-                    saved.getRuc(),
-                    saved.getContacto() != null ? saved.getContacto() : "Sin contacto"
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para nuevo proveedor ID: {}", saved.getId());
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para nuevo proveedor: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.PROVEEDOR_CREADO, "PROVEEDORES",
+                "Proveedor creado: " + saved.getRazonSocial(),
+                null,
+                "razonSocial=" + saved.getRazonSocial() + ", ruc=" + saved.getRuc(),
+                "PROVEEDOR:" + saved.getId());
 
         return proveedorMapper.toResponse(saved);
     }
@@ -104,30 +85,12 @@ public class ProveedorServiceImpl implements ProveedorService {
         Proveedor updated = proveedorRepository.save(proveedor);
         log.info("Proveedor actualizado: {} (ID: {})", updated.getRazonSocial(), updated.getId());
 
-        // ==============================================================
-        // MENSAJE AUTOMÁTICO EN BITÁCORA
-        // ==============================================================
-        try {
-            String mensaje = String.format(
-                    "✏️ Proveedor actualizado: '%s' → '%s' (RUC: %s → %s)",
-                    razonSocialAnterior,
-                    updated.getRazonSocial(),
-                    rucAnterior,
-                    updated.getRuc()
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para actualización de proveedor ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para actualización de proveedor: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.PROVEEDOR_ACTUALIZADO, "PROVEEDORES",
+                "Proveedor actualizado: " + updated.getRazonSocial(),
+                "razonSocial=" + razonSocialAnterior + ", ruc=" + rucAnterior,
+                "razonSocial=" + updated.getRazonSocial() + ", ruc=" + updated.getRuc(),
+                "PROVEEDOR:" + updated.getId());
 
         return proveedorMapper.toResponse(updated);
     }
@@ -204,45 +167,16 @@ public class ProveedorServiceImpl implements ProveedorService {
         proveedorRepository.deleteById(id);
         log.info("Proveedor eliminado: {} (RUC: {})", razonSocial, ruc);
 
-        // ==============================================================
-        // MENSAJE AUTOMÁTICO EN BITÁCORA
-        // ==============================================================
-        try {
-            String mensaje = String.format(
-                    "🗑️ Proveedor eliminado: %s (RUC: %s)",
-                    razonSocial,
-                    ruc
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.incidencia)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para eliminación de proveedor ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para eliminación de proveedor: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.PROVEEDOR_ELIMINADO, "PROVEEDORES",
+                "Proveedor eliminado: " + razonSocial,
+                "razonSocial=" + razonSocial + ", ruc=" + ruc,
+                null,
+                "PROVEEDOR:" + id);
     }
 
     @Override
     public boolean existePorRuc(String ruc) {
         return proveedorRepository.existsByRuc(ruc);
-    }
-
-    // ============================================================
-    // MÉTODO AUXILIAR PARA OBTENER EL ID DEL USUARIO AUTENTICADO
-    // ============================================================
-
-    private Integer getUsuarioId() {
-        try {
-            return securityUtils.getUsuarioAutenticado().getId();
-        } catch (Exception e) {
-            log.debug("No se pudo obtener usuario autenticado, usando usuario sistema (ID 1)");
-            return 1;
-        }
     }
 }

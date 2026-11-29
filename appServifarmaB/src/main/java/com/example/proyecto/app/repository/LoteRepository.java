@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -82,6 +83,21 @@ public interface LoteRepository extends JpaRepository<Lote, Integer> {
      * Ejemplo: lotes que vencen en los próximos 30 días.
      */
     List<Lote> findByFechaVencimientoBetweenAndEstado(LocalDate inicio, LocalDate fin, Lote.EstadoLote estado);
+
+    /**
+     * Obtiene lotes ingresados hasta una fecha, con producto y fabricante para reportes.
+     */
+    @Query("SELECT l FROM Lote l JOIN FETCH l.producto p LEFT JOIN FETCH p.fabricante WHERE l.fechaIngreso < :fechaLimiteExclusiva")
+    List<Lote> findForReporteDigemit(@Param("fechaLimiteExclusiva") LocalDate fechaLimiteExclusiva);
+
+    /**
+     * Suma el costo de lotes vencidos en un rango de fechas de vencimiento.
+     */
+    @Query("SELECT COALESCE(SUM(l.precioCompra * l.cantidad), 0) FROM Lote l " +
+           "WHERE l.fechaVencimiento BETWEEN :inicio AND :fin AND l.estado = :estado")
+    BigDecimal sumCostoLotesVencidosByFechaVencimientoBetweenAndEstado(@Param("inicio") LocalDate inicio,
+                                                                       @Param("fin") LocalDate fin,
+                                                                       @Param("estado") Lote.EstadoLote estado);
 
     /**
      * Obtiene todos los lotes de un proveedor específico.

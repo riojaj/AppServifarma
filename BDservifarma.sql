@@ -348,3 +348,143 @@ SELECT id, estado FROM ordenes_compra;
 
 ALTER TABLE ordenes_compra
   MODIFY COLUMN estado ENUM('borrador','enviada','recibida','anulada') NOT NULL DEFAULT 'borrador';
+
+
+
+-- detalle_ventas(created_at): filtros/reportes por fecha de detalle de venta
+CREATE INDEX idx_detalle_ventas_created_at ON detalle_ventas(created_at);
+
+-- ventas(usuario_id): consultas por usuario/cajero
+CREATE INDEX idx_ventas_usuario_id ON ventas(usuario_id);
+
+-- ventas(estado): filtros por estado de venta
+CREATE INDEX idx_ventas_estado ON ventas(estado);
+
+-- ventas(medio_pago): reportes/estadisticas por medio de pago
+CREATE INDEX idx_ventas_medio_pago ON ventas(medio_pago);
+
+-- movimientos_stock(usuario_id): auditoria/consultas por usuario
+CREATE INDEX idx_movimientos_stock_usuario_id ON movimientos_stock(usuario_id);
+
+-- lotes(producto_id, estado, fecha_vencimiento): stock activo y FEFO por producto
+CREATE INDEX idx_lotes_producto_estado_vencimiento ON lotes(producto_id, estado, fecha_vencimiento);
+
+-- lotes(estado, fecha_vencimiento): alertas de vencimiento y barridos por estado/fecha
+-- Nota: existe idx_lotes_vencimiento(fecha_vencimiento); este indice compuesto
+-- cubre consultas que filtran primero por estado y luego por rango de fecha.
+CREATE INDEX idx_lotes_estado_vencimiento ON lotes(estado, fecha_vencimiento);
+
+
+
+CREATE TABLE devoluciones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    venta_id INT NOT NULL,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    tipo ENUM('devolucion', 'anulacion') NOT NULL,
+    motivo VARCHAR(255) NOT NULL,
+    monto_devuelto DECIMAL(10,2) NOT NULL,
+    usuario_solicitante_id INT NOT NULL,
+    usuario_autorizador_id INT NULL,
+    fecha_autorizacion DATETIME NULL,
+    estado ENUM('pendiente', 'aprobada', 'rechazada') NOT NULL DEFAULT 'pendiente',
+    observacion VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (venta_id) REFERENCES ventas(id) ON DELETE RESTRICT,
+    FOREIGN KEY (usuario_solicitante_id) REFERENCES usuarios(id) ON DELETE RESTRICT,
+    FOREIGN KEY (usuario_autorizador_id) REFERENCES usuarios(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE detalle_devoluciones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    devolucion_id INT NOT NULL,
+    detalle_venta_id INT NOT NULL,
+    lote_id INT NOT NULL,
+    cantidad INT NOT NULL CHECK (cantidad > 0),
+    estado_producto ENUM('apto', 'danado', 'vencido') NOT NULL,
+    monto_devuelto DECIMAL(10,2) NOT NULL,
+    reponer_stock BOOLEAN NOT NULL DEFAULT FALSE,
+    observacion VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (devolucion_id) REFERENCES devoluciones(id) ON DELETE CASCADE,
+    FOREIGN KEY (detalle_venta_id) REFERENCES detalle_ventas(id) ON DELETE RESTRICT,
+    FOREIGN KEY (lote_id) REFERENCES lotes(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE movimientos_caja (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    caja_id INT NOT NULL,
+    usuario_id INT NOT NULL,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    tipo_movimiento ENUM('apertura', 'venta', 'devolucion', 'anulacion', 'ajuste', 'cierre') NOT NULL,
+    monto DECIMAL(10,2) NOT NULL,
+    descripcion VARCHAR(255) NULL,
+    referencia_id INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (caja_id) REFERENCES caja(id) ON DELETE RESTRICT,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE RESTRICT
+);
+
+ALTER TABLE detalle_ventas
+  ADD COLUMN cantidad_devuelta INT NOT NULL DEFAULT 0 AFTER cantidad;
+
+ALTER TABLE movimientos_stock
+  ADD COLUMN devolucion_id INT NULL AFTER referencia_id,
+  MODIFY COLUMN tipo_movimiento ENUM('compra', 'venta', 'ajuste', 'merma', 'devolucion') NOT NULL,
+  ADD CONSTRAINT fk_movimientos_stock_devolucion
+    FOREIGN KEY (devolucion_id) REFERENCES devoluciones(id) ON DELETE RESTRICT;
+
+CREATE INDEX idx_devoluciones_venta_id ON devoluciones(venta_id);
+CREATE INDEX idx_devoluciones_estado ON devoluciones(estado);
+CREATE INDEX idx_devoluciones_fecha ON devoluciones(fecha);
+CREATE INDEX idx_detalle_devoluciones_devolucion_id ON detalle_devoluciones(devolucion_id);
+CREATE INDEX idx_detalle_devoluciones_detalle_venta_id ON detalle_devoluciones(detalle_venta_id);
+CREATE INDEX idx_detalle_devoluciones_lote_id ON detalle_devoluciones(lote_id);
+CREATE INDEX idx_movimientos_caja_caja_id ON movimientos_caja(caja_id);
+CREATE INDEX idx_movimientos_caja_fecha ON movimientos_caja(fecha);
+CREATE INDEX idx_movimientos_caja_tipo ON movimientos_caja(tipo_movimiento);
+CREATE INDEX idx_movimientos_caja_referencia_id ON movimientos_caja(referencia_id);
+CREATE INDEX idx_movimientos_stock_devolucion_id ON movimientos_stock(devolucion_id);
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'dias_limite_devolucion', '7', 'Plazo maximo en dias para aceptar devoluciones (RF32)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'dias_limite_devolucion');
+
+-- ============================================================
+-- RF34: Bitacora de auditoria de acciones criticas (inmutable)
+-- Solo insercion y consulta desde la aplicacion. La unica
+-- eliminacion permitida es la purga automatica por retencion
+-- (parametro auditoria_retencion_anios).
+-- ============================================================
+CREATE TABLE auditoria_evento (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  usuario_id INT NULL,
+  usuario_nombre VARCHAR(100) NULL,
+  fecha_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ip VARCHAR(45) NULL,
+  dispositivo VARCHAR(255) NULL,
+  modulo VARCHAR(50) NULL,
+  accion VARCHAR(40) NOT NULL,
+  descripcion VARCHAR(500) NULL,
+  valor_anterior TEXT NULL,
+  valor_nuevo TEXT NULL,
+  referencia VARCHAR(100) NULL
+);
+
+CREATE INDEX idx_auditoria_evento_fecha ON auditoria_evento(fecha_hora);
+CREATE INDEX idx_auditoria_evento_usuario ON auditoria_evento(usuario_id);
+CREATE INDEX idx_auditoria_evento_accion ON auditoria_evento(accion);
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'auditoria_retencion_anios', '5', 'Anios minimos de retencion de la bitacora de auditoria (RF34)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'auditoria_retencion_anios');
+
+-- ============================================================
+-- UNIFICACIÓN DE AUDITORÍA (RF34)
+-- La bitácora de comunicaciones queda solo para mensajes
+-- manuales. Los eventos automáticos de catálogo se registran
+-- en auditoria_evento.
+-- ============================================================
+DELETE FROM bitacora_comunicacion WHERE tipo = 'auditoria';
+
+ALTER TABLE bitacora_comunicacion
+MODIFY COLUMN tipo ENUM('novedad', 'recordatorio', 'incidencia') DEFAULT 'novedad';

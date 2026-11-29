@@ -48,7 +48,6 @@ public class BitacoraComunicacion {
     public enum Tipo {
         novedad,
         recordatorio,
-        incidencia,
-        auditoria
+        incidencia
     }
 }

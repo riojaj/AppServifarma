@@ -1,0 +1,253 @@
+<div class="container-fluid mt-4">
+
+  <!-- ======== ENCABEZADO ======== -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <div>
+      <h5 class="fw-bold mb-0 text-dark">Registros de auditoría</h5>
+      <p class="text-muted small mb-0">
+        Quién, cuándo, desde dónde y qué cambió en cada acción crítica
+      </p>
+    </div>
+    <button class="btn-farma-refrescar shadow-sm" (click)="cargarRegistros(pagina)" [disabled]="cargando">
+      <i class="bi bi-arrow-clockwise me-1" [ngClass]="{'spin': cargando}"></i>
+      {{ cargando ? 'Actualizando...' : 'Actualizar' }}
+    </button>
+  </div>
+
+  <!-- ======== FILTROS ======== -->
+  <div class="filter-panel mb-4">
+    <div class="filter-panel-header">
+      <div class="filter-panel-title">
+        <div class="filter-icon"><i class="bi bi-sliders2"></i></div>
+        <div>
+          <h6>Filtros de búsqueda</h6>
+          <small>Los resultados se actualizan automáticamente al cambiar un filtro</small>
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="live-indicator" [class.active]="cargando">
+          <span class="live-dot"></span>{{ cargando ? 'Actualizando' : 'En vivo' }}
+        </span>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="limpiarFiltros()" [disabled]="cargando">
+          <i class="bi bi-arrow-counterclockwise me-1"></i> Limpiar
+        </button>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-xl-3 col-md-6">
+        <label class="filter-label">Usuario</label>
+        <div class="input-group filter-input-group">
+          <span class="input-group-text"><i class="bi bi-person"></i></span>
+          <select class="form-select" [(ngModel)]="usuarioId" (ngModelChange)="programarFiltro()">
+            <option [ngValue]="null">Todos los usuarios</option>
+            <option *ngFor="let u of usuarios" [ngValue]="u.id">{{ u.nombre }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="col-xl-3 col-md-6">
+        <label class="filter-label">Acción</label>
+        <div class="input-group filter-input-group">
+          <span class="input-group-text"><i class="bi bi-lightning-charge"></i></span>
+          <select class="form-select" [(ngModel)]="accion" (ngModelChange)="programarFiltro()">
+            <option [ngValue]="null">Todas las acciones</option>
+            <option *ngFor="let a of acciones" [ngValue]="a">{{ etiquetaAccion(a) }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="col-xl-3 col-md-6">
+        <label class="filter-label">Desde</label>
+        <div class="input-group filter-input-group">
+          <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
+          <input type="date" class="form-control" [(ngModel)]="fechaInicio" (ngModelChange)="programarFiltro()">
+        </div>
+      </div>
+      <div class="col-xl-3 col-md-6">
+        <label class="filter-label">Hasta</label>
+        <div class="input-group filter-input-group">
+          <span class="input-group-text"><i class="bi bi-calendar-check"></i></span>
+          <input type="date" class="form-control" [(ngModel)]="fechaFin" (ngModelChange)="programarFiltro()">
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-error" *ngIf="fechasInvalidas">
+      <i class="bi bi-exclamation-circle me-1"></i>La fecha inicial no puede ser posterior a la fecha final.
+    </div>
+  </div>
+
+  <!-- ======== SPINNER (solo en la carga inicial) ======== -->
+  <div *ngIf="cargando && registros.length === 0" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+      <span class="visually-hidden">Cargando...</span>
+    </div>
+    <p class="text-muted mt-3">Cargando registros de auditoría...</p>
+  </div>
+
+  <!-- ======== TABLA ======== -->
+  <div *ngIf="!cargando || registros.length > 0" class="card shadow-sm border-0 rounded-4"
+       [class.table-loading]="cargando">
+    <div class="card-body p-0">
+      <div *ngIf="registros.length === 0" class="text-center py-5 text-muted">
+        <i class="bi bi-inbox display-4 d-block mb-3 text-secondary opacity-50"></i>
+        <h5 class="fw-semibold">No hay registros</h5>
+        <p class="mb-0">No se encontraron acciones de auditoría para los filtros seleccionados.</p>
+      </div>
+
+      <div *ngIf="registros.length > 0" class="table-responsive">
+        <table class="table table-hover align-middle mb-0 custom-table">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-4">Fecha / Hora</th>
+              <th>Usuario</th>
+              <th>Acción</th>
+              <th>Módulo</th>
+              <th>IP</th>
+              <th>Valor anterior</th>
+              <th>Valor nuevo</th>
+              <th class="text-end pe-4">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of registros">
+              <td class="ps-4">
+                <div class="d-flex flex-column">
+                  <span class="fw-medium text-dark" style="font-size: 0.85rem;">{{ r.fechaHora | date:'dd MMM yyyy' }}</span>
+                  <small class="text-muted"><i class="bi bi-clock me-1"></i>{{ r.fechaHora | date:'HH:mm:ss' }}</small>
+                </div>
+              </td>
+              <td>
+                <span class="fw-semibold d-block text-dark" style="font-size: 0.9rem;">{{ r.usuarioNombre || 'Sistema' }}</span>
+                <small class="text-muted" style="font-size: 0.75rem;" *ngIf="r.usuarioId">ID: {{ r.usuarioId }}</small>
+              </td>
+              <td>
+                <span class="badge action-badge" [ngClass]="claseAccion(r.accion)">
+                  {{ etiquetaAccion(r.accion) }}
+                </span>
+              </td>
+              <td>
+                <span class="badge module-badge">{{ r.modulo || '—' }}</span>
+              </td>
+              <td>
+                <span class="text-muted small">{{ r.ip || '—' }}</span>
+              </td>
+              <td>
+                <span class="text-muted small d-inline-block text-truncate" style="max-width: 160px;"
+                      [title]="r.valorAnterior || ''">{{ r.valorAnterior || '—' }}</span>
+              </td>
+              <td>
+                <span class="text-muted small d-inline-block text-truncate" style="max-width: 160px;"
+                      [title]="r.valorNuevo || ''">{{ r.valorNuevo || '—' }}</span>
+              </td>
+              <td class="text-end pe-4">
+                <button class="btn btn-outline-primary btn-sm" (click)="verDetalle(r)" title="Ver detalle completo">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ======== PAGINACIÓN ======== -->
+    <div *ngIf="registros.length > 0"
+         class="card-footer bg-white border-top-0 d-flex flex-wrap justify-content-between align-items-center py-3 px-4 rounded-bottom-4">
+      <span class="text-muted small">
+        Mostrando <strong>{{ rangoMostrado }}</strong>
+        · Página <strong>{{ pagina + 1 }}</strong> de <strong>{{ totalPaginas }}</strong>
+      </span>
+      <div class="btn-group shadow-sm mt-2 mt-sm-0">
+        <button class="btn btn-outline-secondary btn-sm px-3" (click)="paginaAnterior()" [disabled]="pagina === 0">
+          <i class="bi bi-chevron-left"></i> Anterior
+        </button>
+        <button class="btn btn-outline-secondary btn-sm px-3" (click)="paginaSiguiente()" [disabled]="pagina + 1 >= totalPaginas">
+          Siguiente <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======== INFORMACIÓN ======== -->
+  <div class="alert alert-info mt-4 d-flex align-items-center rounded-4 shadow-sm border-0" role="alert"
+       style="background-color: #eff6ff;">
+    <i class="bi bi-shield-lock-fill fs-4 me-3" style="color: #3b82f6;"></i>
+    <div>
+      <h6 class="fw-bold mb-1" style="color: #1e3a8a;">Bitácora inmutable</h6>
+      <p class="mb-0 small" style="color: #1e40af;">
+        Los registros no pueden modificarse ni eliminarse desde la aplicación. Se conservan por un mínimo de
+        <strong>{{ aniosRetencion }} años</strong>, configurable en <em>parámetros del sistema</em>.
+      </p>
+    </div>
+  </div>
+
+  <!-- ======== MODAL DETALLE ======== -->
+  <div *ngIf="detalle" class="modal d-block" tabindex="-1" role="dialog"
+       style="background: rgba(15, 23, 42, 0.55);">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+      <div class="modal-content border-0 rounded-4 shadow-lg">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-journal-text me-2 text-primary"></i> Detalle del evento
+          </h5>
+          <button type="button" class="btn-close" (click)="cerrarDetalle()" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="detail-label">Usuario</div>
+              <div class="detail-value">
+                {{ detalle.usuarioNombre || 'Sistema' }}
+                <span class="text-muted" *ngIf="detalle.usuarioId">(ID {{ detalle.usuarioId }})</span>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">Fecha y hora</div>
+              <div class="detail-value">{{ detalle.fechaHora | date:'dd/MM/yyyy HH:mm:ss' }}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">Acción</div>
+              <div class="detail-value">
+                <span class="badge action-badge" [ngClass]="claseAccion(detalle.accion)">
+                  {{ etiquetaAccion(detalle.accion) }}
+                </span>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">Módulo</div>
+              <div class="detail-value">{{ detalle.modulo || '—' }}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">IP</div>
+              <div class="detail-value">{{ detalle.ip || '—' }}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">Referencia</div>
+              <div class="detail-value">{{ detalle.referencia || '—' }}</div>
+            </div>
+            <div class="col-12">
+              <div class="detail-label">Dispositivo</div>
+              <div class="detail-value small text-break">{{ detalle.dispositivo || '—' }}</div>
+            </div>
+            <div class="col-12">
+              <div class="detail-label">Descripción</div>
+              <div class="detail-value">{{ detalle.descripcion || '—' }}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">Valor anterior</div>
+              <pre class="detail-pre">{{ detalle.valorAnterior || '—' }}</pre>
+            </div>
+            <div class="col-md-6">
+              <div class="detail-label">Valor nuevo</div>
+              <pre class="detail-pre">{{ detalle.valorNuevo || '—' }}</pre>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-primary" (click)="cerrarDetalle()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>

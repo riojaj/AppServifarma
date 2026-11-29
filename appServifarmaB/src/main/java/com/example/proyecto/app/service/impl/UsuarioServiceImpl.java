@@ -2,7 +2,7 @@ package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.UsuarioRequest;
 import com.example.proyecto.app.dto.response.UsuarioResponse;
-import com.example.proyecto.app.entity.BitacoraComunicacion;
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Rol;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.exception.DuplicadoException;
@@ -11,11 +11,10 @@ import com.example.proyecto.app.mapper.UsuarioMapper;
 import com.example.proyecto.app.repository.RolRepository;
 import com.example.proyecto.app.repository.SesionUsuarioRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.ConfiguracionService;
 import com.example.proyecto.app.service.TokenBlacklistService;
 import com.example.proyecto.app.service.UsuarioService;
-import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,8 +38,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final UsuarioMapper usuarioMapper;
     private final PasswordEncoder passwordEncoder;
     private final SesionUsuarioRepository sesionRepository;
-    private final BitacoraComunicacionService bitacoraService;
-    private final SecurityUtils securityUtils;
+    private final AuditoriaRegistroService auditoriaRegistroService;
     private final ConfiguracionService configuracionService;
     private final TokenBlacklistService tokenBlacklistService;
 
@@ -65,8 +63,10 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         Usuario saved = usuarioRepository.save(usuario);
         log.info("Usuario creado: {} (ID: {})", saved.getUsuario(), saved.getId());
-        registrarBitacora("📝 Usuario creado: " + saved.getUsuario() + " (ID: " + saved.getId() + ")",
-                BitacoraComunicacion.Tipo.novedad);
+        registrarAuditoria(AuditoriaEvento.Accion.USUARIO_CREADO,
+                "Usuario creado: " + saved.getUsuario(),
+                null, "usuario=" + saved.getUsuario() + ", rol=" + rol.getNombre(),
+                "USUARIO:" + saved.getId());
         return usuarioMapper.toResponse(saved);
     }
 
@@ -82,6 +82,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         String nombreAnterior = usuario.getUsuario();
+        String rolAnterior = usuario.getRol().getNombre();
+        boolean activoAnterior = usuario.isActivo();
         usuario.setNombreCompleto(request.getNombreCompleto());
         usuario.setUsuario(request.getUsuario());
 
@@ -101,9 +103,17 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         Usuario updated = usuarioRepository.save(usuario);
         log.info("Usuario actualizado: {} (ID: {})", updated.getUsuario(), updated.getId());
-        registrarBitacora(
-                "✏️ Usuario actualizado: " + nombreAnterior + " → " + updated.getUsuario() + " (ID: " + id + ")",
-                BitacoraComunicacion.Tipo.novedad);
+        registrarAuditoria(AuditoriaEvento.Accion.USUARIO_ACTUALIZADO,
+                "Usuario actualizado: " + updated.getUsuario(),
+                "usuario=" + nombreAnterior + ", activo=" + activoAnterior,
+                "usuario=" + updated.getUsuario() + ", activo=" + updated.getActivo(),
+                "USUARIO:" + id);
+        String rolNuevo = updated.getRol().getNombre();
+        if (!rolAnterior.equalsIgnoreCase(rolNuevo)) {
+            registrarAuditoria(AuditoriaEvento.Accion.CAMBIO_ROL,
+                    "Cambio de rol de " + updated.getUsuario(),
+                    "rol=" + rolAnterior, "rol=" + rolNuevo, "USUARIO:" + id);
+        }
         return usuarioMapper.toResponse(updated);
     }
 
@@ -158,6 +168,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     public void cambiarEstadoUsuario(Integer id, boolean activo) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario con ID " + id + " no encontrado."));
+        boolean estadoAnterior = usuario.isActivo();
         if (!activo && usuario.isActivo()) {
             sesionRepository.invalidarSesionesPorUsuario(id);
         }
@@ -165,8 +176,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuarioRepository.save(usuario);
         String mensaje = activo ? "Usuario activado" : "Usuario desactivado";
         log.info("{}: {} (ID: {})", mensaje, usuario.getUsuario(), id);
-        registrarBitacora("🔒 " + mensaje + ": " + usuario.getUsuario() + " (ID: " + id + ")",
-                BitacoraComunicacion.Tipo.novedad);
+        registrarAuditoria(AuditoriaEvento.Accion.CAMBIO_ESTADO_USUARIO,
+                "Cambio de estado de " + usuario.getUsuario(),
+                "activo=" + estadoAnterior, "activo=" + activo, "USUARIO:" + id);
     }
 
     @Override
@@ -178,8 +190,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuarioRepository.save(usuario);
         sesionRepository.invalidarSesionesPorUsuario(id);
         log.info("Contraseña actualizada para usuario: {} (ID: {})", usuario.getUsuario(), id);
-        registrarBitacora("🔑 Contraseña actualizada para: " + usuario.getUsuario() + " (ID: " + id + ")",
-                BitacoraComunicacion.Tipo.incidencia);
+        registrarAuditoria(AuditoriaEvento.Accion.CAMBIO_CONTRASENA,
+                "Cambio de contraseña de " + usuario.getUsuario(),
+                null, null, "USUARIO:" + id);
     }
 
     @Override
@@ -191,8 +204,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         String nombre = usuario.getUsuario();
         usuarioRepository.deleteById(id);
         log.info("Usuario eliminado: {} (ID: {})", nombre, id);
-        registrarBitacora("🗑️ Usuario eliminado: " + nombre + " (ID: " + id + ")",
-                BitacoraComunicacion.Tipo.incidencia);
+        registrarAuditoria(AuditoriaEvento.Accion.USUARIO_ELIMINADO,
+                "Usuario eliminado: " + nombre,
+                "usuario=" + nombre, null, "USUARIO:" + id);
     }
 
     // ========== GESTIÓN DE SESIONES ==========
@@ -231,12 +245,6 @@ public class UsuarioServiceImpl implements UsuarioService {
             contador++;
         }
         log.info("Cierre de sesiones por turno completado: {} sesiones cerradas a las {}:00", contador, horaActual);
-        if (contador > 0) {
-            registrarBitacora(
-                    "🔄 Cierre automático de " + contador + " sesiones por cambio de turno (hora " + horaActual
-                            + ":00)",
-                    BitacoraComunicacion.Tipo.novedad);
-        }
     }
 
     /**
@@ -271,20 +279,15 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
     }
 
-    // ========== BITÁCORA ==========
+    // ========== AUDITORÍA ==========
 
-    private void registrarBitacora(String mensaje, BitacoraComunicacion.Tipo tipo) {
+    private void registrarAuditoria(AuditoriaEvento.Accion accion, String descripcion,
+                                    String valorAnterior, String valorNuevo, String referencia) {
         try {
-            Integer usuarioId = securityUtils.getUsuarioIdAutenticado();
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest request = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                    .builder()
-                    .usuarioId(usuarioId)
-                    .mensaje(mensaje)
-                    .tipo(tipo)
-                    .build();
-            bitacoraService.crearMensaje(request);
+            auditoriaRegistroService.registrar(accion, "USUARIOS", descripcion,
+                    valorAnterior, valorNuevo, referencia);
         } catch (Exception e) {
-            log.error("Error al registrar en bitácora: {}", e.getMessage());
+            log.error("Error al registrar auditoría de usuario: {}", e.getMessage());
         }
     }
 

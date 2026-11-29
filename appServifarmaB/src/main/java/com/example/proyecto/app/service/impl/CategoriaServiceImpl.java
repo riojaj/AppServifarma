@@ -2,7 +2,7 @@ package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.CategoriaRequest;
 import com.example.proyecto.app.dto.response.CategoriaResponse;
-import com.example.proyecto.app.entity.BitacoraComunicacion;
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Categoria;
 import com.example.proyecto.app.exception.BusinessException;
 import com.example.proyecto.app.exception.DuplicadoException;
@@ -10,9 +10,8 @@ import com.example.proyecto.app.exception.ResourceNotFoundException;
 import com.example.proyecto.app.mapper.CategoriaMapper;
 import com.example.proyecto.app.repository.CategoriaRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.CategoriaService;
-import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,8 +31,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     private final CategoriaRepository categoriaRepository;
     private final ProductoRepository productoRepository;
     private final CategoriaMapper categoriaMapper;
-    private final BitacoraComunicacionService bitacoraService;
-    private final SecurityUtils securityUtils;
+    private final AuditoriaRegistroService auditoriaRegistroService;
 
     @Override
     @Transactional
@@ -47,28 +45,12 @@ public class CategoriaServiceImpl implements CategoriaService {
         Categoria saved = categoriaRepository.save(categoria);
         log.info("Categoría creada: {} (ID: {})", saved.getNombre(), saved.getId());
 
-        // ==============================================================
-        // MENSAJE AUTOMÁTICO EN BITÁCORA
-        // ==============================================================
-        try {
-            String mensaje = String.format(
-                    "📁 Nueva categoría: %s (ID: %d)",
-                    saved.getNombre(),
-                    saved.getId()
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para nueva categoría ID: {}", saved.getId());
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para nueva categoría: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.CATEGORIA_CREADA, "CATEGORIAS",
+                "Categoría creada: " + saved.getNombre(),
+                null,
+                "nombre=" + saved.getNombre(),
+                "CATEGORIA:" + saved.getId());
 
         return categoriaMapper.toResponse(saved);
     }
@@ -96,29 +78,12 @@ public class CategoriaServiceImpl implements CategoriaService {
         Categoria updated = categoriaRepository.save(categoria);
         log.info("Categoría actualizada: {} (ID: {})", updated.getNombre(), updated.getId());
 
-        // ==============================================================
-        // MENSAJE AUTOMÁTICO EN BITÁCORA
-        // ==============================================================
-        try {
-            String mensaje = String.format(
-                    "✏️ Categoría actualizada: '%s' → '%s' (ID: %d)",
-                    nombreAnterior,
-                    updated.getNombre(),
-                    updated.getId()
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para actualización de categoría ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para actualización de categoría: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.CATEGORIA_ACTUALIZADA, "CATEGORIAS",
+                "Categoría actualizada: " + updated.getNombre(),
+                "nombre=" + nombreAnterior,
+                "nombre=" + updated.getNombre(),
+                "CATEGORIA:" + updated.getId());
 
         return categoriaMapper.toResponse(updated);
     }
@@ -163,45 +128,16 @@ public class CategoriaServiceImpl implements CategoriaService {
         categoriaRepository.deleteById(id);
         log.info("Categoría eliminada: {} (ID: {})", nombreCategoria, id);
 
-        // ==============================================================
-        // MENSAJE AUTOMÁTICO EN BITÁCORA
-        // ==============================================================
-        try {
-            String mensaje = String.format(
-                    "🗑️ Categoría eliminada: %s (ID: %d)",
-                    nombreCategoria,
-                    id
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.incidencia)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para eliminación de categoría ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para eliminación de categoría: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.CATEGORIA_ELIMINADA, "CATEGORIAS",
+                "Categoría eliminada: " + nombreCategoria,
+                "nombre=" + nombreCategoria,
+                null,
+                "CATEGORIA:" + id);
     }
 
     @Override
     public boolean existePorNombre(String nombre) {
         return categoriaRepository.existsByNombreIgnoreCase(nombre);
-    }
-
-    // ============================================================
-    // MÉTODO AUXILIAR PARA OBTENER EL ID DEL USUARIO AUTENTICADO
-    // ============================================================
-
-    private Integer getUsuarioId() {
-        try {
-            return securityUtils.getUsuarioAutenticado().getId();
-        } catch (Exception e) {
-            log.debug("No se pudo obtener usuario autenticado, usando usuario sistema (ID 1)");
-            return 1; // Usuario sistema por defecto
-        }
     }
 }

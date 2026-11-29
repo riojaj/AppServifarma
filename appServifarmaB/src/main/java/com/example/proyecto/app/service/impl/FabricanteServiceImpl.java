@@ -2,7 +2,7 @@ package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.FabricanteRequest;
 import com.example.proyecto.app.dto.response.FabricanteResponse;
-import com.example.proyecto.app.entity.BitacoraComunicacion;
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Fabricante;
 import com.example.proyecto.app.exception.BusinessException;
 import com.example.proyecto.app.exception.DuplicadoException;
@@ -10,9 +10,8 @@ import com.example.proyecto.app.exception.ResourceNotFoundException;
 import com.example.proyecto.app.mapper.FabricanteMapper;
 import com.example.proyecto.app.repository.FabricanteRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.FabricanteService;
-import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,8 +29,7 @@ public class FabricanteServiceImpl implements FabricanteService {
     private final FabricanteRepository fabricanteRepository;
     private final ProductoRepository productoRepository; // Inyectar
     private final FabricanteMapper fabricanteMapper;
-    private final BitacoraComunicacionService bitacoraService;
-    private final SecurityUtils securityUtils;
+    private final AuditoriaRegistroService auditoriaRegistroService;
 
     @Override
     @Transactional
@@ -44,19 +42,12 @@ public class FabricanteServiceImpl implements FabricanteService {
         Fabricante saved = fabricanteRepository.save(fabricante);
         log.info("Fabricante creado: {} (ID: {})", saved.getNombre(), saved.getId());
 
-        // Mensaje en bitácora
-        try {
-            String mensaje = String.format("🏭 Nuevo fabricante: %s (ID: %d)", saved.getNombre(), saved.getId());
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-            bitacoraService.crearMensaje(bitacoraRequest);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para nuevo fabricante: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.FABRICANTE_CREADO, "FABRICANTES",
+                "Fabricante creado: " + saved.getNombre(),
+                null,
+                "nombre=" + saved.getNombre(),
+                "FABRICANTE:" + saved.getId());
 
         return fabricanteMapper.toResponse(saved);
     }
@@ -81,20 +72,12 @@ public class FabricanteServiceImpl implements FabricanteService {
         Fabricante updated = fabricanteRepository.save(fabricante);
         log.info("Fabricante actualizado: {} (ID: {})", updated.getNombre(), updated.getId());
 
-        // Mensaje en bitácora
-        try {
-            String mensaje = String.format("✏️ Fabricante actualizado: '%s' → '%s' (ID: %d)",
-                    nombreAnterior, updated.getNombre(), updated.getId());
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-            bitacoraService.crearMensaje(bitacoraRequest);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para actualización de fabricante: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.FABRICANTE_ACTUALIZADO, "FABRICANTES",
+                "Fabricante actualizado: " + updated.getNombre(),
+                "nombre=" + nombreAnterior,
+                "nombre=" + updated.getNombre(),
+                "FABRICANTE:" + updated.getId());
 
         return fabricanteMapper.toResponse(updated);
     }
@@ -136,32 +119,16 @@ public class FabricanteServiceImpl implements FabricanteService {
         fabricanteRepository.deleteById(id);
         log.info("Fabricante eliminado: {} (ID: {})", nombreFabricante, id);
 
-        // Mensaje en bitácora
-        try {
-            String mensaje = String.format("🗑️ Fabricante eliminado: %s (ID: %d)", nombreFabricante, id);
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(getUsuarioId())
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.incidencia)
-                            .build();
-            bitacoraService.crearMensaje(bitacoraRequest);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para eliminación de fabricante: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.FABRICANTE_ELIMINADO, "FABRICANTES",
+                "Fabricante eliminado: " + nombreFabricante,
+                "nombre=" + nombreFabricante,
+                null,
+                "FABRICANTE:" + id);
     }
 
     @Override
     public boolean existePorNombre(String nombre) {
         return fabricanteRepository.existsByNombreIgnoreCase(nombre);
-    }
-
-    private Integer getUsuarioId() {
-        try {
-            return securityUtils.getUsuarioAutenticado().getId();
-        } catch (Exception e) {
-            log.debug("No se pudo obtener usuario autenticado, usando usuario sistema (ID 1)");
-            return 1;
-        }
     }
 }

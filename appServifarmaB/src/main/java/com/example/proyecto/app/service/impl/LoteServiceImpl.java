@@ -2,7 +2,7 @@ package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.LoteRequest;
 import com.example.proyecto.app.dto.response.LoteResponse;
-import com.example.proyecto.app.entity.BitacoraComunicacion;
+import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Lote;
 import com.example.proyecto.app.entity.Producto;
 import com.example.proyecto.app.entity.Proveedor;
@@ -17,7 +17,7 @@ import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.ProveedorRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.MovimientoStockRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.LoteService;
 import com.example.proyecto.app.util.FechaUtils;
 import com.example.proyecto.app.util.SecurityUtils;
@@ -43,7 +43,7 @@ public class LoteServiceImpl implements LoteService {
     private final UsuarioRepository usuarioRepository;
     private final MovimientoStockRepository movimientoStockRepository;
     private final LoteMapper loteMapper;
-    private final BitacoraComunicacionService bitacoraService;
+    private final AuditoriaRegistroService auditoriaRegistroService;
     private final SecurityUtils securityUtils;
 
     // Constante para los meses de bloqueo
@@ -135,22 +135,14 @@ public class LoteServiceImpl implements LoteService {
         movimientoStockRepository.save(movimiento);
         log.info("Movimiento de compra registrado para el lote ID: {}", saved.getId());
 
-        // 10. CREAR MENSAJE EN BITÁCORA
-        try {
-            String facturaMensaje = saved.getNumeroFactura() != null ? " - Factura: " + saved.getNumeroFactura() : "";
-            String mensaje = String.format(
-                    "📦 Nuevo lote registrado: %s (Lote %s)%s - Stock: %d unidades - Proveedor: %s",
-                    producto.getNombre(), saved.getLote(), facturaMensaje, saved.getCantidad(), proveedor.getRazonSocial());
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                    .builder().usuarioId(usuario.getId()).mensaje(mensaje).tipo(BitacoraComunicacion.Tipo.novedad)
-                    .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para nuevo lote ID: {}", saved.getId());
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para nuevo lote: {}", e.getMessage());
-        }
+        // 10. REGISTRAR EVENTO DE AUDITORÍA (RF34)
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.LOTE_CREADO, "INVENTARIO",
+                "Lote creado: " + saved.getLote() + " - " + producto.getNombre(),
+                null,
+                "lote=" + saved.getLote() + ", cantidad=" + saved.getCantidad()
+                        + ", proveedor=" + proveedor.getRazonSocial(),
+                "LOTE:" + saved.getId());
 
         return loteMapper.toResponse(saved);
     }
@@ -204,23 +196,13 @@ public class LoteServiceImpl implements LoteService {
         Lote updated = loteRepository.save(lote);
         log.info("Lote actualizado: {}", updated.getLote());
 
-        // 7. CREAR MENSAJE EN BITÁCORA
-        try {
-            Usuario usuario = securityUtils.getUsuarioAutenticado();
-            String facturaMensaje = updated.getNumeroFactura() != null ? " - Factura: " + updated.getNumeroFactura() : "";
-            
-            String mensaje = String.format("✏️ Lote actualizado: %s (Lote %s)%s - Nuevo stock: %d unidades",
-                    producto.getNombre(), updated.getLote(), facturaMensaje, updated.getCantidad());
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                    .builder().usuarioId(usuario.getId()).mensaje(mensaje).tipo(BitacoraComunicacion.Tipo.novedad)
-                    .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para actualización de lote ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para actualización de lote: {}", e.getMessage());
-        }
+        // 7. REGISTRAR EVENTO DE AUDITORÍA (RF34)
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.LOTE_ACTUALIZADO, "INVENTARIO",
+                "Lote actualizado: " + updated.getLote() + " - " + producto.getNombre(),
+                null,
+                "lote=" + updated.getLote() + ", cantidad=" + updated.getCantidad(),
+                "LOTE:" + updated.getId());
 
         return loteMapper.toResponse(updated);
     }
@@ -257,22 +239,13 @@ public class LoteServiceImpl implements LoteService {
                     + "' porque tiene movimientos de stock o ventas asociadas.");
         }
 
-        // 3. Crear mensaje en bitácora (solo si se eliminó correctamente)
-        try {
-            Usuario usuario = securityUtils.getUsuarioAutenticado();
-
-            String mensaje = String.format("🗑️ Lote eliminado: %s (Lote %s) - ID: %d - Stock: %d unidades",
-                    nombreProducto, numeroLote, id, cantidad);
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                    .builder().usuarioId(usuario.getId()).mensaje(mensaje).tipo(BitacoraComunicacion.Tipo.incidencia)
-                    .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para eliminación de lote ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para eliminación de lote: {}", e.getMessage());
-        }
+        // 3. REGISTRAR EVENTO DE AUDITORÍA (RF34)
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.LOTE_ELIMINADO, "INVENTARIO",
+                "Lote eliminado: " + numeroLote + " - " + nombreProducto,
+                "lote=" + numeroLote + ", cantidad=" + cantidad,
+                null,
+                "LOTE:" + id);
     }
 
     // ==============================
@@ -339,21 +312,12 @@ public class LoteServiceImpl implements LoteService {
         loteRepository.save(lote);
         log.info("Lote {} marcado como deteriorado", id);
 
-        try {
-            Usuario usuario = securityUtils.getUsuarioAutenticado();
-
-            String mensaje = String.format("⚠️ Lote marcado como DETERIORADO: %s (Lote %s) - Cantidad: %d unidades",
-                    nombreProducto, numeroLote, cantidad);
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                    .builder().usuarioId(usuario.getId()).mensaje(mensaje).tipo(BitacoraComunicacion.Tipo.incidencia)
-                    .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para lote deteriorado ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para lote deteriorado: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.LOTE_DETERIORADO, "INVENTARIO",
+                "Lote marcado como deteriorado: " + numeroLote + " - " + nombreProducto,
+                "estado=activo",
+                "estado=deteriorado, cantidad=" + cantidad,
+                "LOTE:" + id);
     }
 
     @Override
@@ -362,21 +326,12 @@ public class LoteServiceImpl implements LoteService {
         int actualizados = loteRepository.marcarLotesVencidos(LocalDate.now(), Lote.EstadoLote.vencido);
 
         if (actualizados > 0) {
-            try {
-                Usuario usuario = securityUtils.getUsuarioAutenticado();
-
-                String mensaje = String.format("🔄 Actualización automática: %d lotes marcados como VENCIDOS",
-                        actualizados);
-
-                com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                        .builder().usuarioId(usuario.getId()).mensaje(mensaje)
-                        .tipo(BitacoraComunicacion.Tipo.incidencia).build();
-
-                bitacoraService.crearMensaje(bitacoraRequest);
-                log.info("Mensaje de bitácora creado para actualización de lotes vencidos: {} lotes", actualizados);
-            } catch (Exception e) {
-                log.error("Error al crear mensaje en bitácora para lotes vencidos: {}", e.getMessage());
-            }
+            auditoriaRegistroService.registrar(
+                    AuditoriaEvento.Accion.LOTE_VENCIDO, "INVENTARIO",
+                    "Actualización automática de lotes vencidos",
+                    null,
+                    "lotesMarcadosVencidos=" + actualizados,
+                    null);
         }
 
         return actualizados;
@@ -449,21 +404,15 @@ public class LoteServiceImpl implements LoteService {
         }
 
         try {
-            String tipoTexto = esMerma ? "MERMA" : "AJUSTE";
-            String mensaje = String.format("%s de stock: %s (Lote %s) - %s %d unidades - Nuevo stock: %d - %s",
-                    tipoTexto, nombreProducto, numeroLote, esMerma ? "🔻 Reducción de" : "📊 Ajuste de",
-                    Math.abs(cantidad), nuevaCantidad, observacion);
-
-            BitacoraComunicacion.Tipo tipoBitacora = esMerma ? BitacoraComunicacion.Tipo.incidencia
-                    : BitacoraComunicacion.Tipo.novedad;
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest = com.example.proyecto.app.dto.request.BitacoraComunicacionRequest
-                    .builder().usuarioId(usuario.getId()).mensaje(mensaje).tipo(tipoBitacora).build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para ajuste de stock en lote ID: {}", loteId);
+            auditoriaRegistroService.registrar(
+                    esMerma ? AuditoriaEvento.Accion.MERMA_STOCK : AuditoriaEvento.Accion.AJUSTE_STOCK,
+                    "INVENTARIO",
+                    "Ajuste de stock: " + nombreProducto + " (Lote " + numeroLote + ") - " + observacion,
+                    "stock=" + cantidadAnterior,
+                    "stock=" + nuevaCantidad,
+                    "LOTE:" + loteId);
         } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para ajuste de stock: {}", e.getMessage());
+            log.error("Error al registrar auditoría de ajuste de stock: {}", e.getMessage());
         }
     }
 }

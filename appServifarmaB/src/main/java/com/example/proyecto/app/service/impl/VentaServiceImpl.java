@@ -9,10 +9,9 @@ import com.example.proyecto.app.exception.*;
 import com.example.proyecto.app.mapper.DetalleVentaMapper;
 import com.example.proyecto.app.mapper.VentaMapper;
 import com.example.proyecto.app.repository.*;
-import com.example.proyecto.app.service.AuditoriaService; // <-- NUEVO IMPORT
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.InventarioService;
 import com.example.proyecto.app.service.VentaService;
-import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,8 +40,7 @@ public class VentaServiceImpl implements VentaService {
     private final InventarioService inventarioService;
     private final VentaMapper ventaMapper;
     private final DetalleVentaMapper detalleVentaMapper;
-    private final AuditoriaService auditoriaService; // <-- INYECTAMOS EL SERVICIO DE AUDITORÍA
-    private final SecurityUtils securityUtils;
+    private final AuditoriaRegistroService auditoriaRegistroService;
 
     // ==============================
     // OPERACIÓN PRINCIPAL: REGISTRAR VENTA
@@ -160,8 +158,11 @@ public class VentaServiceImpl implements VentaService {
             );
             
             // Llamamos a nuestro nuevo método de auditoría
-            auditoriaService.registrarEvento(usuario.getId(), "VENTAS", "REGISTRAR_VENTA", detalle);
-            
+            auditoriaRegistroService.registrar(
+                    AuditoriaEvento.Accion.VENTA_REGISTRADA, "VENTAS", detalle,
+                    null, "total=" + totalVenta + ", estado=completada",
+                    "VENTA:" + ventaFinal.getId());
+
         } catch (Exception e) {
             log.error("Error al registrar evento de auditoría para venta: {}", e.getMessage());
         }
@@ -192,7 +193,6 @@ public class VentaServiceImpl implements VentaService {
         // REGISTRO EN AUDITORÍA (T7)
         // ==============================================================
         try {
-            Integer usuarioId = getUsuarioId();
             String detalle = String.format(
                     "Se anuló la Venta ID: %d - Monto: S/ %.2f",
                     id,
@@ -200,8 +200,10 @@ public class VentaServiceImpl implements VentaService {
             );
 
             // Llamamos a nuestro nuevo método de auditoría
-            auditoriaService.registrarEvento(usuarioId, "VENTAS", "ANULAR_VENTA", detalle);
-            
+            auditoriaRegistroService.registrar(
+                    AuditoriaEvento.Accion.VENTA_ANULADA, "VENTAS", detalle,
+                    "estado=completada", "estado=anulada", "VENTA:" + id);
+
         } catch (Exception e) {
             log.error("Error al registrar evento de auditoría para anulación de venta: {}", e.getMessage());
         }
@@ -339,7 +341,6 @@ public class VentaServiceImpl implements VentaService {
         // REGISTRO EN AUDITORÍA (T7)
         // ==============================================================
         try {
-            Integer usuarioId = getUsuarioId();
             String detalle = String.format(
                     "Eliminación masiva de ventas - Cliente: %s - Cantidad de ventas: %d",
                     nombreCliente,
@@ -347,23 +348,12 @@ public class VentaServiceImpl implements VentaService {
             );
 
             // Llamamos a nuestro nuevo método de auditoría
-            auditoriaService.registrarEvento(usuarioId, "VENTAS", "ELIMINACION_MASIVA", detalle);
+            auditoriaRegistroService.registrar(
+                    AuditoriaEvento.Accion.ELIMINACION_MASIVA, "VENTAS", detalle,
+                    "ventas=" + ventas.size(), "ventas=0", "CLIENTE:" + clienteId);
 
         } catch (Exception e) {
             log.error("Error al registrar evento de auditoría para eliminación de ventas: {}", e.getMessage());
-        }
-    }
-
-    // ==============================
-    // MÉTODO AUXILIAR PARA OBTENER USUARIO
-    // ==============================
-
-    private Integer getUsuarioId() {
-        try {
-            return securityUtils.getUsuarioAutenticado().getId();
-        } catch (Exception e) {
-            log.debug("No se pudo obtener usuario autenticado, usando usuario sistema (ID 1)");
-            return 1; // Usuario sistema por defecto
         }
     }
 }

@@ -11,15 +11,15 @@ import com.example.proyecto.app.repository.CategoriaRepository;
 import com.example.proyecto.app.repository.FabricanteRepository;
 import com.example.proyecto.app.repository.LoteRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
-import com.example.proyecto.app.service.BitacoraComunicacionService;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.ProductoService;
-import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -35,8 +35,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final CategoriaRepository categoriaRepository;
     private final LoteRepository loteRepository;
     private final ProductoMapper productoMapper;
-    private final BitacoraComunicacionService bitacoraService;
-    private final SecurityUtils securityUtils;
+    private final AuditoriaRegistroService auditoriaRegistroService;
     private final ProductoImportService productoImportService;
 
     // ==============================
@@ -116,35 +115,13 @@ public class ProductoServiceImpl implements ProductoService {
             // Ya actualizado
         }
 
-        // ==============================================================
-        // CREAR MENSAJE EN BITÁCORA
-        // ==============================================================
-        try {
-            String categoriaNombre = categoria != null ? categoria.getNombre() : "Sin categoría";
-            String fabricanteNombre = fabricante != null ? fabricante.getNombre() : "Sin fabricante";
-
-            String mensaje = String.format(
-                    "📦 Nuevo producto registrado: %s - Categoría: %s - Fabricante: %s - Precio: S/ %.2f",
-                    saved.getNombre(),
-                    categoriaNombre,
-                    fabricanteNombre,
-                    saved.getPrecioVentaActual()
-            );
-
-            Integer usuarioId = getUsuarioId();
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(usuarioId)
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para nuevo producto ID: {}", saved.getId());
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para nuevo producto: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.PRODUCTO_CREADO, "PRODUCTOS",
+                "Producto creado: " + saved.getNombre(),
+                null,
+                "nombre=" + saved.getNombre() + ", codigoBarras=" + saved.getCodigoBarras()
+                        + ", precioVenta=" + saved.getPrecioVentaActual(),
+                "PRODUCTO:" + saved.getId());
 
         return productoMapper.toResponse(saved);
     }
@@ -184,6 +161,8 @@ public class ProductoServiceImpl implements ProductoService {
         }
 
         // 6. Actualizar datos básicos (sin imagen)
+        BigDecimal precioAnterior = producto.getPrecioVentaActual();
+        String nombreAnterior = producto.getNombre();
         productoMapper.updateEntity(producto, request);
         producto.setCategoria(categoria);
         producto.setFabricante(fabricante);
@@ -211,29 +190,26 @@ public class ProductoServiceImpl implements ProductoService {
         Producto updated = productoRepository.save(producto);
         log.info("Producto actualizado: {} (ID: {})", updated.getNombre(), updated.getId());
 
-        // ==============================================================
-        // CREAR MENSAJE EN BITÁCORA
-        // ==============================================================
-        try {
-            Integer usuarioId = getUsuarioId();
-            String mensaje = String.format(
-                    "✏️ Producto actualizado: %s (ID: %d) - Nuevo precio: S/ %.2f",
-                    updated.getNombre(),
-                    updated.getId(),
-                    updated.getPrecioVentaActual()
-            );
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.PRODUCTO_ACTUALIZADO, "PRODUCTOS",
+                "Producto actualizado: " + updated.getNombre(),
+                "nombre=" + nombreAnterior + ", precioVenta=" + precioAnterior,
+                "nombre=" + updated.getNombre() + ", precioVenta=" + updated.getPrecioVentaActual(),
+                "PRODUCTO:" + id);
 
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(usuarioId)
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.novedad)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para actualización de producto ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para actualización de producto: {}", e.getMessage());
+        BigDecimal precioNuevo = updated.getPrecioVentaActual();
+        if (precioAnterior != null && precioNuevo != null
+                && precioAnterior.compareTo(precioNuevo) != 0) {
+            try {
+                auditoriaRegistroService.registrar(
+                        AuditoriaEvento.Accion.CAMBIO_PRECIO, "PRODUCTOS",
+                        "Cambio de precio de venta: " + updated.getNombre(),
+                        "precioVenta=" + precioAnterior,
+                        "precioVenta=" + precioNuevo,
+                        "PRODUCTO:" + id);
+            } catch (Exception e) {
+                log.error("Error al registrar auditoría de cambio de precio: {}", e.getMessage());
+            }
         }
 
         return productoMapper.toResponse(updated);
@@ -268,26 +244,12 @@ public class ProductoServiceImpl implements ProductoService {
         productoRepository.deleteById(id);
         log.info("Producto eliminado: {} (ID: {})", nombreProducto, id);
 
-        try {
-            Integer usuarioId = getUsuarioId();
-            String mensaje = String.format(
-                    "🗑️ Producto eliminado: %s (ID: %d)",
-                    nombreProducto,
-                    id
-            );
-
-            com.example.proyecto.app.dto.request.BitacoraComunicacionRequest bitacoraRequest =
-                    com.example.proyecto.app.dto.request.BitacoraComunicacionRequest.builder()
-                            .usuarioId(usuarioId)
-                            .mensaje(mensaje)
-                            .tipo(BitacoraComunicacion.Tipo.incidencia)
-                            .build();
-
-            bitacoraService.crearMensaje(bitacoraRequest);
-            log.info("Mensaje de bitácora creado para eliminación de producto ID: {}", id);
-        } catch (Exception e) {
-            log.error("Error al crear mensaje en bitácora para eliminación de producto: {}", e.getMessage());
-        }
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.PRODUCTO_ELIMINADO, "PRODUCTOS",
+                "Producto eliminado: " + nombreProducto,
+                "nombre=" + nombreProducto,
+                null,
+                "PRODUCTO:" + id);
     }
 
     // ==============================
@@ -401,16 +363,4 @@ public class ProductoServiceImpl implements ProductoService {
         return productoRepository.existsByCodigoBarras(codigoBarras);
     }
 
-    // ==============================
-    // MÉTODO AUXILIAR PARA OBTENER USUARIO
-    // ==============================
-
-    private Integer getUsuarioId() {
-        try {
-            return securityUtils.getUsuarioAutenticado().getId();
-        } catch (Exception e) {
-            log.debug("No se pudo obtener usuario autenticado, usando usuario sistema (ID 1)");
-            return 1;
-        }
-    }
 }
