@@ -1,5 +1,6 @@
 package com.example.proyecto.app.controller;
 
+import com.example.proyecto.app.dto.request.AjusteIngresoLoteRequest;
 import com.example.proyecto.app.dto.request.AjusteStockRequest;
 import com.example.proyecto.app.dto.request.LoteRequest;
 import com.example.proyecto.app.dto.response.LoteResponse;
@@ -35,6 +36,12 @@ public class LoteController {
         log.debug("Solicitud de creación de lote: {}", request.getLote());
         LoteResponse response = loteService.crearLote(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/ajuste-ingreso")
+    public ResponseEntity<LoteResponse> registrarAjusteIngreso(
+            @Valid @RequestBody AjusteIngresoLoteRequest request) {
+        return new ResponseEntity<>(loteService.registrarAjusteIngreso(request), HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
@@ -145,7 +152,7 @@ public class LoteController {
                 && request.getTipoMovimiento() != MovimientoStock.TipoMovimiento.merma) {
             throw new ParametroInvalidoException(
                     "Este endpoint solo admite ajustes de tipo 'ajuste' (aumenta stock) o 'merma' (reduce stock). "
-                    + "Para compras registra un nuevo lote, para ventas usa el módulo de Ventas.");
+                    + "Para compras usa Gestión de Compras, para ventas usa el módulo de Ventas.");
         }
 
         int delta = request.getTipoMovimiento() == MovimientoStock.TipoMovimiento.merma

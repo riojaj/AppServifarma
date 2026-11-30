@@ -1,0 +1,185 @@
+<div class="container-fluid py-4 registro-compra-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+      <h2 class="mb-1 fw-bold"><i class="bi bi-box-seam me-2 text-primary"></i>Registro de Compras</h2>
+      <p class="text-muted mb-0">Registre compras, recepcione mercadería y actualice lotes de inventario.</p>
+    </div>
+    <div class="btn-group">
+      <button class="btn" [class.btn-primary]="vista==='registrar'" [class.btn-outline-primary]="vista!=='registrar'" (click)="cambiarVista('registrar')">
+        <i class="bi bi-cart-plus me-1"></i>Nueva compra
+      </button>
+      <button class="btn" [class.btn-primary]="vista==='recepcionar'" [class.btn-outline-primary]="vista!=='recepcionar'" (click)="cambiarVista('recepcionar')">
+        <i class="bi bi-truck me-1"></i>Recepcionar
+      </button>
+    </div>
+  </div>
+
+  <!-- REGISTRAR COMPRA -->
+  <div *ngIf="vista==='registrar'" class="card shadow-sm border-0">
+    <div class="card-body p-4">
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Proveedor <span class="text-danger">*</span></label>
+          <select class="form-select" [(ngModel)]="proveedorId">
+            <option [ngValue]="null">Seleccione proveedor...</option>
+            <option *ngFor="let p of proveedores" [ngValue]="p.id">{{ p.razonSocial }}</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">N° Factura / Guía</label>
+          <input class="form-control" [(ngModel)]="numeroFactura" placeholder="Ej: F001-000245" maxlength="50">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Notas</label>
+          <input class="form-control" [(ngModel)]="notas" placeholder="Observación opcional">
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0 fw-semibold">Detalle de productos</h5>
+        <button class="btn btn-sm btn-outline-primary" (click)="agregarLinea()"><i class="bi bi-plus-lg me-1"></i>Agregar línea</button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead class="table-light">
+            <tr>
+              <th style="min-width:220px">Producto *</th>
+              <th style="min-width:130px">Lote *</th>
+              <th style="min-width:150px">Vencimiento *</th>
+              <th style="width:110px">Cantidad *</th>
+              <th style="width:140px">Costo unit. *</th>
+              <th style="width:140px">Precio venta</th>
+              <th style="width:120px">Subtotal</th>
+              <th style="width:50px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let l of lineas; let i = index">
+              <td>
+                <select class="form-select form-select-sm" [(ngModel)]="l.productoId" (change)="onProductoChange(l)">
+                  <option [ngValue]="0">Seleccionar...</option>
+                  <option *ngFor="let p of productos" [ngValue]="p.id">{{ p.nombre }}</option>
+                </select>
+              </td>
+              <td><input class="form-control form-control-sm" [(ngModel)]="l.lote" placeholder="Lote" maxlength="50"></td>
+              <td>
+                <input type="date" class="form-control form-control-sm" [(ngModel)]="l.fechaVencimiento"
+                       [class.is-invalid]="vencimientoCorto(l.fechaVencimiento)">
+                <div class="invalid-feedback d-block" *ngIf="vencimientoCorto(l.fechaVencimiento)">
+                  Vence en menos de {{ umbralMeses }} meses. {{ esAdmin ? 'Se requiere confirmación.' : 'Requiere administrador.' }}
+                </div>
+              </td>
+              <td><input type="number" min="1" class="form-control form-control-sm" [(ngModel)]="l.cantidad"></td>
+              <td><input type="number" min="0.01" step="0.01" class="form-control form-control-sm" [(ngModel)]="l.costoUnitario"></td>
+              <td>
+                <input type="number" min="0" step="0.01" class="form-control form-control-sm" [(ngModel)]="l.precioVenta"
+                       [placeholder]="productoPrecioActual(l.productoId) | number:'1.2-2'">
+              </td>
+              <td class="fw-semibold">S/ {{ subtotal(l) | number:'1.2-2' }}</td>
+              <td>
+                <button class="btn btn-sm btn-outline-danger" (click)="quitarLinea(i)" [disabled]="lineas.length===1" title="Quitar">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+        <div class="text-muted small">
+          <i class="bi bi-info-circle me-1"></i>Los lotes con menos de {{ umbralMeses }} meses de vigencia solo los autoriza un administrador.
+        </div>
+        <div class="text-end">
+          <div class="fs-5 fw-bold">Total: S/ {{ totalCompra | number:'1.2-2' }}</div>
+          <button class="btn btn-primary mt-2" (click)="registrarCompra()" [disabled]="guardando">
+            <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!guardando" class="bi bi-save me-1"></i>Registrar compra
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECEPCIONAR -->
+  <div *ngIf="vista==='recepcionar'">
+    <div class="card shadow-sm border-0 mb-3" *ngIf="!compraSeleccionada">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="mb-0 fw-semibold">Compras pendientes de recepción</h5>
+          <button class="btn btn-sm btn-outline-secondary" (click)="cargarComprasPendientes()"><i class="bi bi-arrow-clockwise"></i></button>
+        </div>
+        <div *ngIf="cargando" class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+        <div *ngIf="!cargando && !comprasPendientes.length" class="text-muted py-3">No hay compras pendientes de recepción.</div>
+        <div class="table-responsive" *ngIf="!cargando && comprasPendientes.length">
+          <table class="table table-hover align-middle">
+            <thead class="table-light">
+              <tr><th>N°</th><th>Proveedor</th><th>Factura</th><th>Fecha</th><th>Estado</th><th>Recepción</th><th>Total</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of comprasPendientes">
+                <td class="fw-semibold">{{ c.numero }}</td>
+                <td>{{ c.proveedorNombre }}</td>
+                <td>{{ c.numeroFactura || '—' }}</td>
+                <td>{{ c.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</td>
+                <td><span class="badge bg-light text-dark border">{{ c.estado }}</span></td>
+                <td><span class="badge" [ngClass]="badgeRecepcion(c.estadoRecepcion)">{{ c.estadoRecepcion || 'pendiente' }}</span></td>
+                <td>S/ {{ c.total | number:'1.2-2' }}</td>
+                <td><button class="btn btn-sm btn-primary" (click)="seleccionarCompra(c)">Recepcionar</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0" *ngIf="compraSeleccionada">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+          <div>
+            <h5 class="fw-bold mb-1">Recepción {{ compraSeleccionada.numero }}</h5>
+            <div class="text-muted small">{{ compraSeleccionada.proveedorNombre }} · Factura: {{ compraSeleccionada.numeroFactura || 'N/A' }}</div>
+          </div>
+          <button class="btn btn-outline-secondary btn-sm" (click)="cerrarRecepcion()">Volver</button>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead class="table-light">
+              <tr><th>Producto</th><th>Lote</th><th>Vencimiento</th><th>Solicitado</th><th>Recibido</th><th>Pendiente</th><th style="width:130px">Precio venta</th><th style="width:140px">Recibir ahora</th></tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let d of compraSeleccionada.detalles">
+                <td>{{ d.productoNombre }}</td>
+                <td>{{ d.lote || '—' }}</td>
+                <td>
+                  {{ d.fechaVencimiento | date:'dd/MM/yyyy' }}
+                  <span *ngIf="vencimientoCorto(d.fechaVencimiento || '')" class="badge bg-danger ms-1">&lt;{{umbralMeses}}m</span>
+                </td>
+                <td>{{ d.cantidad }}</td>
+                <td>{{ d.cantidadRecibida || 0 }}</td>
+                <td><span class="badge bg-info text-dark">{{ d.pendiente }}</span></td>
+                <td>
+                  <input type="number" min="0" step="0.01" class="form-control form-control-sm"
+                         [(ngModel)]="recepcionPrecios[d.id]"
+                         [placeholder]="productoPrecioActual(d.productoId) | number:'1.2-2'">
+                </td>
+                <td>
+                  <input type="number" min="0" [max]="d.pendiente || 0" class="form-control form-control-sm"
+                         [(ngModel)]="recepcionCantidades[d.id]" [disabled]="(d.pendiente||0)<=0">
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button class="btn btn-outline-secondary" (click)="cerrarRecepcion()">Cancelar</button>
+          <button class="btn btn-success" (click)="recepcionar()" [disabled]="guardando">
+            <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!guardando" class="bi bi-check2-circle me-1"></i>Confirmar recepción
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
@@ -21,58 +21,39 @@ import { Subject, takeUntil } from 'rxjs';
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit, OnDestroy {
-  // ======== DATOS PRINCIPALES ========
   lotes: Lote[] = [];
   lotesFiltrados: Lote[] = [];
   lotesMostrados: Lote[] = [];
 
-  // ======== FILTROS ========
   filtroProducto: string = '';
   filtroEstado: string = '';
   filtroVencimiento: string = '';
   fechaIngresoActual: string = '';
-  fechaIngresoISO: string = '';
 
-  // ======== ESTADOS ========
   cargando: boolean = false;
   isAdmin: boolean = false;
-  mostrarAutorizacion: boolean = false; // ✅ NUEVO: Controla si se muestra el checkbox
   private destroy$ = new Subject<void>();
 
-  // ======== PAGINACIÓN (SCROLL INFINITO) ========
   itemsPorPagina: number = 8;
   paginaActual: number = 1;
   cargandoMas: boolean = false;
   todosCargados: boolean = false;
 
-  // ======== ALERTAS ========
   stockBajo: Lote[] = [];
   proximoVencer: Lote[] = [];
 
-  // ======== OFFCANVAS CREAR ========
-  offcanvasCrearAbierto: boolean = false;
-  guardando: boolean = false;
-  formCrear: FormGroup;
   productos: Producto[] = [];
   proveedores: Proveedor[] = [];
 
-  // ======== MODALES DE SELECCIÓN ========
-  modalProductosAbierto: boolean = false;
-  modalProveedoresAbierto: boolean = false;
-  productosModal: Producto[] = [];
-  proveedoresModal: Proveedor[] = [];
-  filtroProductoModal: string = '';
-  filtroProveedorModal: string = '';
-  cargandoProductosModal: boolean = false;
-  cargandoProveedoresModal: boolean = false;
+  modalIngresoAjusteAbierto: boolean = false;
+  guardandoIngresoAjuste: boolean = false;
+  formIngresoAjuste: FormGroup;
 
-  // ======== MODAL EDITAR ========
   modalEditarAbierto: boolean = false;
   guardandoEditar: boolean = false;
   formEditar: FormGroup;
   loteIdEditar!: number;
 
-  // ======== MODAL AJUSTAR STOCK ========
   modalAjustarAbierto: boolean = false;
   guardandoAjustar: boolean = false;
   formAjustar: FormGroup;
@@ -80,13 +61,8 @@ export class ListarComponent implements OnInit, OnDestroy {
   loteIdAjustar!: number;
   usuarioId: number = 0;
 
-  // ======== MODAL DETALLE ========
   modalDetalleAbierto: boolean = false;
   loteDetalle: Lote | null = null;
-
-  // ======== REFERENCIAS A ELEMENTOS ========
-  @ViewChild('productosScroll') productosScroll!: ElementRef;
-  @ViewChild('proveedoresScroll') proveedoresScroll!: ElementRef;
 
   constructor(
     private loteService: LoteService,
@@ -98,48 +74,38 @@ export class ListarComponent implements OnInit, OnDestroy {
     private router: Router,
     private cdr: ChangeDetectorRef
   ) {
-    // ===== FORMULARIO CREAR =====
-    this.formCrear = this.fb.group({
+    this.formIngresoAjuste = this.fb.group({
       productoId: [null, Validators.required],
-      proveedorId: [null, Validators.required],
       lote: ['', [Validators.required, Validators.maxLength(50)]],
-      numeroFactura: ['', [Validators.maxLength(50)]], // ✅ NUEVO CAMPO
-      autorizarVencimientoCorto: [false], // ✅ NUEVO CAMPO
       fechaVencimiento: ['', Validators.required],
       cantidad: [1, [Validators.required, Validators.min(1)]],
-      precioCompra: [0, [Validators.required, Validators.min(0.01)]],
-      precioVenta: [0, [Validators.required, Validators.min(0.01)]],
-      usuarioId: [null, Validators.required]
+      precioCompra: [null, [Validators.min(0)]],
+      precioVenta: [null, [Validators.min(0)]],
+      motivo: ['', [Validators.required, Validators.maxLength(255)]]
     });
 
-    // ===== FORMULARIO EDITAR =====
     this.formEditar = this.fb.group({
       productoId: [null, Validators.required],
-      proveedorId: [null, Validators.required],
+      proveedorId: [null],
       lote: ['', [Validators.required, Validators.maxLength(50)]],
       fechaIngreso: ['', Validators.required],
       fechaVencimiento: ['', Validators.required],
       cantidad: [1, [Validators.required, Validators.min(1)]],
-      precioCompra: [0, [Validators.required, Validators.min(0.01)]],
-      precioVenta: [0, [Validators.required, Validators.min(0.01)]]
+      precioCompra: [0, [Validators.required, Validators.min(0)]],
+      precioVenta: [0, [Validators.required, Validators.min(0)]]
     });
 
-    // ===== FORMULARIO AJUSTAR STOCK =====
     this.formAjustar = this.fb.group({
       tipoMovimiento: ['ajuste', Validators.required],
       cantidad: ['', [Validators.required, Validators.min(1)]],
-      observacion: ['']
+      observacion: ['', [Validators.required, Validators.maxLength(255)]]
     });
   }
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
     this.usuarioId = Number(this.authService.getUsuarioId()) || 0;
-    this.formCrear.patchValue({ usuarioId: this.usuarioId });
-
-    // Calcular fecha actual en formato local
     this.actualizarFechas();
-
     this.cargarProductos();
     this.cargarProveedores();
 
@@ -152,29 +118,18 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
-  // Método auxiliar para actualizar fechas
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
   private actualizarFechas(): void {
     const hoy = new Date();
     const dd = String(hoy.getDate()).padStart(2, '0');
     const mm = String(hoy.getMonth() + 1).padStart(2, '0');
     const yyyy = hoy.getFullYear();
     this.fechaIngresoActual = `${dd}/${mm}/${yyyy}`;
-    
-    // Para el backend: fecha en formato YYYY-MM-DD (zona horaria local)
-    const year = hoy.getFullYear();
-    const month = String(hoy.getMonth() + 1).padStart(2, '0');
-    const day = String(hoy.getDate()).padStart(2, '0');
-    this.fechaIngresoISO = `${year}-${month}-${day}`;
   }
-
-  ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-  }
-
-  // ============================================================
-  // CARGA DE DATOS
-  // ============================================================
 
   cargarLotes(): void {
     if (this.cargando) return;
@@ -201,7 +156,6 @@ export class ListarComponent implements OnInit, OnDestroy {
           this.calcularAlertas();
           this.cargando = false;
           this.cdr.detectChanges();
-          setTimeout(() => this.cdr.detectChanges(), 50);
         },
         error: (err) => {
           console.error(err);
@@ -216,7 +170,7 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.productoService.listar()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: (data) => this.productos = data,
+        next: (data) => this.productos = data || [],
         error: (err) => console.error('Error cargando productos:', err)
       });
   }
@@ -225,14 +179,10 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.proveedorService.listar()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: (data) => this.proveedores = data,
+        next: (data) => this.proveedores = data || [],
         error: (err) => console.error('Error cargando proveedores:', err)
       });
   }
-
-  // ============================================================
-  // FILTROS Y BÚSQUEDA
-  // ============================================================
 
   aplicarFiltros(): void {
     let filtrados = this.lotes;
@@ -292,10 +242,6 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.cargarLotes();
   }
 
-  // ============================================================
-  // SCROLL INFINITO
-  // ============================================================
-
   cargarMasLotes(): void {
     if (this.todosCargados || this.cargandoMas) return;
     const fin = this.paginaActual * this.itemsPorPagina;
@@ -323,9 +269,93 @@ export class ListarComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ============================================================
-  // ELIMINAR
-  // ============================================================
+  registrarIngreso(): void {
+    this.router.navigate(['/compras', 'recepcion']);
+  }
+
+  generarNumeroLoteAjuste(): string {
+    const anio = new Date().getFullYear();
+    const lotesAnio = this.lotes.filter(l => l.lote.startsWith(`LOT${anio}`));
+    let numero = 1;
+    if (lotesAnio.length > 0) {
+      const ultimoLote = lotesAnio.sort((a, b) => b.lote.localeCompare(a.lote))[0];
+      const partes = ultimoLote.lote.split('-');
+      if (partes.length === 2) {
+        numero = parseInt(partes[1], 10) + 1;
+      }
+    }
+    return `LOT${anio}-${String(numero).padStart(3, '0')}`;
+  }
+
+  abrirModalIngresoAjuste(): void {
+    this.formIngresoAjuste.reset({
+      productoId: null,
+      lote: this.generarNumeroLoteAjuste(),
+      fechaVencimiento: '',
+      cantidad: 1,
+      precioCompra: null,
+      precioVenta: null,
+      motivo: ''
+    });
+    this.modalIngresoAjusteAbierto = true;
+    this.cdr.detectChanges();
+  }
+
+  cerrarModalIngresoAjuste(): void {
+    this.modalIngresoAjusteAbierto = false;
+    this.guardandoIngresoAjuste = false;
+    this.formIngresoAjuste.reset();
+  }
+
+  onProductoAjusteChange(): void {
+    const id = this.formIngresoAjuste.get('productoId')?.value;
+    const precio = this.precioVentaSugerido(Number(id));
+    if (precio > 0 && !this.formIngresoAjuste.get('precioVenta')?.value) {
+      this.formIngresoAjuste.patchValue({ precioVenta: precio });
+    }
+  }
+
+  precioVentaSugerido(productoId: number): number {
+    return Number(this.productos.find(p => p.id === productoId)?.precioVentaActual) || 0;
+  }
+
+  guardarIngresoAjuste(): void {
+    if (this.formIngresoAjuste.invalid) {
+      this.formIngresoAjuste.markAllAsTouched();
+      Swal.fire('Formulario incompleto', 'Completa todos los campos obligatorios.', 'warning');
+      return;
+    }
+    const value = this.formIngresoAjuste.value;
+    this.guardandoIngresoAjuste = true;
+    this.loteService.registrarAjusteIngreso({
+      productoId: Number(value.productoId),
+      lote: String(value.lote).trim(),
+      fechaVencimiento: value.fechaVencimiento,
+      cantidad: Number(value.cantidad),
+      precioCompra: this.normalizarPrecio(value.precioCompra),
+      precioVenta: this.normalizarPrecio(value.precioVenta),
+      motivo: String(value.motivo).trim()
+    })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: () => {
+          this.guardandoIngresoAjuste = false;
+          this.cerrarModalIngresoAjuste();
+          this.cargarLotes();
+          Swal.fire('Éxito', 'Ingreso por ajuste registrado correctamente', 'success');
+        },
+        error: (err) => {
+          this.guardandoIngresoAjuste = false;
+          Swal.fire('Error', err.error?.mensaje || 'No se pudo registrar el ajuste', 'error');
+        }
+      });
+  }
+
+  private normalizarPrecio(valor: number | string | null | undefined): number | null {
+    if (valor === undefined || valor === null || valor === '') return null;
+    const numero = Number(valor);
+    return Number.isFinite(numero) && numero >= 0 ? numero : null;
+  }
 
   eliminar(id: number): void {
     Swal.fire({
@@ -358,10 +388,6 @@ export class ListarComponent implements OnInit, OnDestroy {
       }
     });
   }
-
-  // ============================================================
-  // MARCAR DETERIORADO
-  // ============================================================
 
   marcarDeteriorado(id: number): void {
     Swal.fire({
@@ -396,10 +422,6 @@ export class ListarComponent implements OnInit, OnDestroy {
     });
   }
 
-  // ============================================================
-  // ALERTAS
-  // ============================================================
-
   calcularAlertas(): void {
     const hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
@@ -422,29 +444,6 @@ export class ListarComponent implements OnInit, OnDestroy {
     return Math.ceil((venc.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24));
   }
 
-  // ✅ NUEVO: Evalúa si el lote vence en menos de 6 meses
-  evaluarVencimientoCorto() {
-    const fechaVenc = this.formCrear.get('fechaVencimiento')?.value;
-    if (!fechaVenc) {
-      this.mostrarAutorizacion = false;
-      this.formCrear.patchValue({ autorizarVencimientoCorto: false });
-      return;
-    }
-
-    const hoy = new Date();
-    const vencimiento = new Date(fechaVenc);
-    const seisMesesDespues = new Date();
-    seisMesesDespues.setMonth(seisMesesDespues.getMonth() + 6);
-
-    // Si la fecha de vencimiento es menor a hoy + 6 meses, mostramos el checkbox (solo si es admin)
-    if (vencimiento < seisMesesDespues && this.isAdmin) {
-      this.mostrarAutorizacion = true;
-    } else {
-      this.mostrarAutorizacion = false;
-      this.formCrear.patchValue({ autorizarVencimientoCorto: false });
-    }
-  }
-
   getEstadoBadge(estado: string): string {
     const map: Record<string, string> = {
       'activo': 'bg-success text-white',
@@ -455,11 +454,7 @@ export class ListarComponent implements OnInit, OnDestroy {
     return map[estado] || 'bg-secondary text-white';
   }
 
-  // ============================================================
-  // IMAGEN
-  // ============================================================
-
-  public obtenerUrlCompleta(ruta: string): string {
+  obtenerUrlCompleta(ruta: string): string {
     if (!ruta) return '';
     if (ruta.startsWith('http://') || ruta.startsWith('https://')) return ruta;
     const hostBase = environment.apiUrl.replace(/\/api\/?$/, '');
@@ -468,10 +463,7 @@ export class ListarComponent implements OnInit, OnDestroy {
   }
 
   obtenerImagenProducto(lote: Lote): string {
-    if (lote.productoImagen) {
-      return lote.productoImagen;
-    }
-    return 'assets/placeholder-producto.svg';
+    return lote.productoImagen || 'assets/placeholder-producto.svg';
   }
 
   onImageError(event: Event): void {
@@ -479,220 +471,17 @@ export class ListarComponent implements OnInit, OnDestroy {
     img.src = 'assets/placeholder-producto.svg';
   }
 
-  // ============================================================
-  // MODALES DE SELECCIÓN (PRODUCTO Y PROVEEDOR)
-  // ============================================================
-
-  abrirModalProductos(): void {
-    this.modalProductosAbierto = true;
-    this.filtroProductoModal = '';
-    this.cargarProductosModal();
-    this.cdr.detectChanges();
-  }
-
-  cerrarModalProductos(): void {
-    this.modalProductosAbierto = false;
-    this.cdr.detectChanges();
-  }
-
-  abrirModalProveedores(): void {
-    this.modalProveedoresAbierto = true;
-    this.filtroProveedorModal = '';
-    this.cargarProveedoresModal();
-    this.cdr.detectChanges();
-  }
-
-  cerrarModalProveedores(): void {
-    this.modalProveedoresAbierto = false;
-    this.cdr.detectChanges();
-  }
-
-  cargarProductosModal(): void {
-    if (this.cargandoProductosModal) return;
-    this.cargandoProductosModal = true;
-    this.productoService.listar().pipe(takeUntil(this.destroy$)).subscribe({
-      next: (data) => {
-        this.productosModal = data;
-        this.cargandoProductosModal = false;
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.cargandoProductosModal = false;
-      }
-    });
-  }
-
-  cargarProveedoresModal(): void {
-    if (this.cargandoProveedoresModal) return;
-    this.cargandoProveedoresModal = true;
-    this.proveedorService.listar().pipe(takeUntil(this.destroy$)).subscribe({
-      next: (data) => {
-        this.proveedoresModal = data;
-        this.cargandoProveedoresModal = false;
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.cargandoProveedoresModal = false;
-      }
-    });
-  }
-
-  buscarProductosModal(): void {
-    if (!this.filtroProductoModal.trim()) {
-      this.cargarProductosModal();
-      return;
-    }
-    this.productoService.buscarPorNombre(this.filtroProductoModal)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (data) => {
-          this.productosModal = data;
-          this.cdr.detectChanges();
-        },
-        error: (err) => console.error(err)
-      });
-  }
-
-  buscarProveedoresModal(): void {
-    if (!this.filtroProveedorModal.trim()) {
-      this.cargarProveedoresModal();
-      return;
-    }
-    this.proveedorService.buscarPorRazonSocial(this.filtroProveedorModal)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (data) => {
-          this.proveedoresModal = data;
-          this.cdr.detectChanges();
-        },
-        error: (err) => console.error(err)
-      });
-  }
-
-  seleccionarProducto(producto: Producto): void {
-    this.formCrear.patchValue({ productoId: producto.id });
-    this.cerrarModalProductos();
-    this.cdr.detectChanges();
-  }
-
-  seleccionarProveedor(proveedor: Proveedor): void {
-    this.formCrear.patchValue({ proveedorId: proveedor.id });
-    this.cerrarModalProveedores();
-    this.cdr.detectChanges();
-  }
-
-  getProductoNombre(id: number | undefined): string {
+  getProductoNombre(id: number | null | undefined): string {
     if (id == null) return 'Seleccionar producto...';
-    const p = this.productos.find(p => p.id === id);
+    const p = this.productos.find(x => x.id === id);
     return p ? p.nombre : 'Producto no encontrado';
   }
 
-  getProveedorNombre(id: number | undefined): string {
-    if (id == null) return 'Seleccionar proveedor...';
-    const p = this.proveedores.find(p => p.id === id);
+  getProveedorNombre(id: number | null | undefined): string {
+    if (id == null) return 'Sin proveedor';
+    const p = this.proveedores.find(x => x.id === id);
     return p ? p.razonSocial : 'Proveedor no encontrado';
   }
-
-  // ============================================================
-  // OFFCANVAS CREAR
-  // ============================================================
-  abrirOffcanvasCrear(): void {
-    const hoy = new Date();
-    const anio = hoy.getFullYear();
-
-    // Generar número de lote automático
-    const lotesAnio = this.lotes.filter(l => l.lote.startsWith(`LOT${anio}`));
-    let numero = 1;
-    if (lotesAnio.length > 0) {
-      const ultimoLote = lotesAnio.sort((a, b) => b.lote.localeCompare(a.lote))[0];
-      const partes = ultimoLote.lote.split('-');
-      if (partes.length === 2) {
-        numero = parseInt(partes[1], 10) + 1;
-      }
-    }
-    const loteGenerado = `LOT${anio}-${String(numero).padStart(3, '0')}`;
-
-    // Asegurar que usuarioId sea válido
-    const usuarioValido = this.usuarioId > 0 ? this.usuarioId : null;
-
-    // Resetea el formulario sin incluir fechaIngreso
-    this.formCrear.reset({
-      productoId: null,
-      proveedorId: null,
-      lote: loteGenerado,
-      numeroFactura: '', // ✅ NUEVO
-      autorizarVencimientoCorto: false, // ✅ NUEVO
-      fechaVencimiento: '',
-      cantidad: 1,
-      precioCompra: 0,
-      precioVenta: 0,
-      usuarioId: usuarioValido
-    });
-    
-    this.mostrarAutorizacion = false; // ✅ NUEVO
-
-    // Actualizar fechas por si cambió el día
-    this.actualizarFechas();
-
-    this.offcanvasCrearAbierto = true;
-    this.cdr.detectChanges();
-  }
-
-  cerrarOffcanvasCrear(): void {
-    this.offcanvasCrearAbierto = false;
-    this.guardando = false;
-  }
-
-  guardarLote(): void {
-    // Verificar si el formulario es inválido
-    if (this.formCrear.invalid) {
-      this.formCrear.markAllAsTouched();
-      
-      // Mostrar mensaje más específico
-      let mensaje = 'Completa todos los campos obligatorios.';
-      if (this.formCrear.get('usuarioId')?.invalid) {
-        mensaje = 'Usuario no autenticado. Inicia sesión nuevamente.';
-      }
-      Swal.fire('Formulario incompleto', mensaje, 'warning');
-      return;
-    }
-
-    this.guardando = true;
-    
-    // Construir datos asegurando que fechaIngreso sea la actual
-    const data = {
-      ...this.formCrear.value,
-      fechaIngreso: this.fechaIngresoISO  // Fecha actual en formato YYYY-MM-DD
-    };
-
-    console.log('Datos a enviar:', data); // Para depurar
-
-    this.loteService.crear(data)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: () => {
-          this.guardando = false;
-          this.cerrarOffcanvasCrear();
-          this.cargarLotes();
-          Swal.fire('Éxito', 'Lote creado exitosamente', 'success');
-        },
-        error: (err) => {
-          this.guardando = false;
-          console.error('Error al crear lote:', err);
-          
-          // Mostrar error más detallado
-          let mensajeError = err.error?.mensaje || 'Error al crear lote';
-          if (err.error?.errors) {
-            mensajeError = Object.values(err.error.errors).join(' ');
-          }
-          Swal.fire('Error', mensajeError, 'error');
-        }
-      });
-  }
-
-  // ============================================================
-  // MODAL EDITAR
-  // ============================================================
 
   abrirModalEditar(id: number): void {
     this.loteIdEditar = id;
@@ -704,7 +493,7 @@ export class ListarComponent implements OnInit, OnDestroy {
         next: (data: Lote) => {
           this.formEditar.patchValue({
             productoId: data.productoId,
-            proveedorId: data.proveedorId,
+            proveedorId: data.proveedorId ?? null,
             lote: data.lote,
             fechaIngreso: data.fechaIngreso,
             fechaVencimiento: data.fechaVencimiento,
@@ -737,9 +526,7 @@ export class ListarComponent implements OnInit, OnDestroy {
       return;
     }
     this.guardandoEditar = true;
-    const data = this.formEditar.value;
-
-    this.loteService.actualizar(this.loteIdEditar, data)
+    this.loteService.actualizar(this.loteIdEditar, this.formEditar.value)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
@@ -755,10 +542,6 @@ export class ListarComponent implements OnInit, OnDestroy {
       });
   }
 
-  // ============================================================
-  // MODAL AJUSTAR STOCK
-  // ============================================================
-
   abrirModalAjustar(id: number): void {
     this.loteIdAjustar = id;
     this.modalAjustarAbierto = true;
@@ -768,11 +551,7 @@ export class ListarComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (data: Lote) => {
           this.loteAjustar = data;
-          this.formAjustar.patchValue({
-            tipoMovimiento: 'ajuste',
-            cantidad: '',
-            observacion: ''
-          });
+          this.formAjustar.patchValue({ tipoMovimiento: 'ajuste', cantidad: '', observacion: '' });
           this.cargando = false;
           this.cdr.detectChanges();
         },
@@ -794,13 +573,14 @@ export class ListarComponent implements OnInit, OnDestroy {
 
   guardarAjusteStock(): void {
     if (this.formAjustar.invalid) {
-      Swal.fire('Formulario incompleto', 'Ingresa una cantidad válida.', 'warning');
+      this.formAjustar.markAllAsTouched();
+      Swal.fire('Formulario incompleto', 'Ingresa la cantidad y el motivo del ajuste.', 'warning');
       return;
     }
     const request = {
       cantidad: this.formAjustar.value.cantidad,
       tipoMovimiento: this.formAjustar.value.tipoMovimiento,
-      observacion: this.formAjustar.value.observacion || '',
+      observacion: String(this.formAjustar.value.observacion).trim(),
       usuarioId: this.usuarioId
     };
     this.guardandoAjustar = true;
@@ -819,10 +599,6 @@ export class ListarComponent implements OnInit, OnDestroy {
         }
       });
   }
-
-  // ============================================================
-  // MODAL DETALLE
-  // ============================================================
 
   abrirModalDetalle(id: number): void {
     this.modalDetalleAbierto = true;
@@ -849,10 +625,6 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.loteDetalle = null;
     this.cdr.detectChanges();
   }
-
-  // ============================================================
-  // UTILIDADES
-  // ============================================================
 
   trackByLoteId(index: number, lote: Lote): number {
     return lote.id!;

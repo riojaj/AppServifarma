@@ -12,4 +12,11 @@ public interface OrdenCompraRepository extends JpaRepository<OrdenCompra, Intege
     List<OrdenCompra> findAllByOrderByFechaCreacionDesc();
 
     List<OrdenCompra> findByEstadoOrderByFechaCreacionDesc(OrdenCompra.EstadoOrden estado);
+
+    /**
+     * RF31: valida que una factura/guía no se registre dos veces para el mismo proveedor.
+     * (La unicidad se garantiza en el servicio con DuplicadoException; no se usa índice
+     * UNIQUE en la base de datos para poder admitir facturas con varios productos.)
+     */
+    boolean existsByProveedorIdAndNumeroFactura(Integer proveedorId, String numeroFactura);
 }

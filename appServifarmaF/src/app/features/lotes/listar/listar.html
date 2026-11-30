@@ -1,8 +1,5 @@
 <div class="inventario-container">
 
-  <!-- ========================================================== -->
-  <!-- CABECERA FIJA (sticky)                                     -->
-  <!-- ========================================================== -->
   <div class="inventario-header">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
       <div>
@@ -15,13 +12,15 @@
         <button class="btn-farma-refrescar" (click)="cargarLotes()" [disabled]="cargando">
           <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargando}"></i>
         </button>
-        <button *ngIf="isAdmin" class="btn-farma-nuevo" (click)="abrirOffcanvasCrear()">
-          <i class="bi bi-plus-circle me-1"></i> Nuevo Lote
+        <button *ngIf="isAdmin" class="btn-farma-nuevo" (click)="registrarIngreso()">
+          <i class="bi bi-box-arrow-in-down me-1"></i> Registrar ingreso
+        </button>
+        <button *ngIf="isAdmin" class="btn btn-outline-warning" (click)="abrirModalIngresoAjuste()">
+          <i class="bi bi-sliders me-1"></i> Ajuste de stock
         </button>
       </div>
     </div>
 
-    <!-- Filtros y búsqueda -->
     <div class="card shadow-sm border-0 rounded-4 p-3 mb-3">
       <div class="row g-3 align-items-end">
         <div class="col-md-4">
@@ -64,7 +63,6 @@
       </div>
     </div>
 
-    <!-- Alertas rápidas -->
     <div class="row g-2 mb-2" *ngIf="stockBajo.length > 0 || proximoVencer.length > 0">
       <div class="col-md-6" *ngIf="stockBajo.length > 0">
         <div class="alert alert-warning py-1 px-3 mb-0 d-flex align-items-center gap-2" style="border-radius:30px;">
@@ -81,18 +79,13 @@
     </div>
   </div>
 
-  <!-- ========================================================== -->
-  <!-- CUERPO SCROLLABLE (tabla / grid)                          -->
-  <!-- ========================================================== -->
   <div class="inventario-body">
-    <!-- Spinner de carga -->
     <div *ngIf="cargando" class="text-center py-5">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">Cargando...</span>
       </div>
     </div>
 
-    <!-- Tabla (vista desktop/tablet) -->
     <div *ngIf="!cargando" class="table-responsive d-none d-md-block">
       <table class="table table-hover align-middle inventario-tabla">
         <thead>
@@ -100,7 +93,6 @@
             <th style="width:60px;">Imagen</th>
             <th>Producto</th>
             <th>Lote</th>
-            <!-- ✅ NUEVO: Columna de Factura -->
             <th>Factura</th>
             <th class="text-center">Stock</th>
             <th>Vencimiento</th>
@@ -110,34 +102,28 @@
         </thead>
         <tbody>
           <tr *ngIf="lotesFiltrados.length === 0">
-            <!-- ✅ NUEVO: Colspan ajustado a 8 -->
             <td colspan="8" class="text-center py-4 text-muted">
               <i class="bi bi-inbox display-6 d-block mb-2"></i>
               No hay lotes que coincidan con los filtros
             </td>
           </tr>
           <tr *ngFor="let lote of lotesMostrados; trackBy: trackByLoteId">
-            <!-- Imagen del producto -->
             <td>
               <div class="producto-imagen-mini">
                 <img [src]="obtenerImagenProducto(lote)" alt="Producto" class="img-fluid rounded-3"
                   (error)="onImageError($event)">
               </div>
             </td>
-            <!-- Producto -->
             <td>
               <div class="fw-semibold">{{ getProductoNombre(lote.productoId) }}</div>
             </td>
-            <!-- Lote -->
             <td><span class="badge bg-light text-dark">{{ lote.lote }}</span></td>
-            <!-- ✅ NUEVO: Factura -->
             <td>
               <span class="badge bg-light text-dark" *ngIf="lote.numeroFactura; else sinFactura">
                 {{ lote.numeroFactura }}
               </span>
               <ng-template #sinFactura><span class="text-muted small">-</span></ng-template>
             </td>
-            <!-- Stock -->
             <td class="text-center">
               <span class="fw-bold" [ngClass]="{
                 'text-danger': lote.cantidad === 0,
@@ -145,7 +131,6 @@
                 'text-success': lote.cantidad > 10
               }">{{ lote.cantidad }}</span>
             </td>
-            <!-- Vencimiento -->
             <td>
               <span [class.text-danger]="diasParaVencer(lote.fechaVencimiento) < 0"
                 [class.text-warning]="diasParaVencer(lote.fechaVencimiento) >= 0 && diasParaVencer(lote.fechaVencimiento) <= 30">
@@ -153,15 +138,14 @@
               </span>
               <span class="text-muted small d-block">
                 {{ diasParaVencer(lote.fechaVencimiento) < 0 ? 'Vencido' : diasParaVencer(lote.fechaVencimiento)===0
-                  ? 'Hoy vence' : diasParaVencer(lote.fechaVencimiento) + ' días' }} </span>
+                  ? 'Hoy vence' : diasParaVencer(lote.fechaVencimiento) + ' días' }}
+              </span>
             </td>
-            <!-- Estado -->
             <td>
               <span class="badge rounded-pill px-3 py-2" [ngClass]="getEstadoBadge(lote.estado || 'activo')">
                 {{ (lote.estado || 'activo') | titlecase }}
               </span>
             </td>
-            <!-- Acciones -->
             <td>
               <div class="d-flex justify-content-center gap-1">
                 <button class="btn btn-sm btn-outline-primary rounded-circle" style="width:32px;height:32px;padding:0;"
@@ -187,7 +171,6 @@
       </table>
     </div>
 
-    <!-- Vista móvil: tarjetas -->
     <div *ngIf="!cargando" class="d-md-none">
       <div *ngFor="let lote of lotesMostrados; trackBy: trackByLoteId"
         class="card lote-card-mobile shadow-sm border-0 rounded-4 mb-3">
@@ -200,7 +183,6 @@
             <div class="flex-grow-1">
               <div class="fw-bold">{{ getProductoNombre(lote.productoId) }}</div>
               <div class="text-muted small">Lote: {{ lote.lote }}</div>
-              <!-- ✅ NUEVO: Factura en móvil -->
               <div class="text-muted small" *ngIf="lote.numeroFactura">Factura: {{ lote.numeroFactura }}</div>
               <div class="d-flex gap-3 mt-1">
                 <span class="badge" [ngClass]="getEstadoBadge(lote.estado || 'activo')">{{ lote.estado }}</span>
@@ -239,7 +221,6 @@
       </div>
     </div>
 
-    <!-- Scroll infinito indicadores -->
     <div *ngIf="!todosCargados && lotesFiltrados.length > 0 && !cargando" class="text-center py-3">
       <div class="spinner-border spinner-border-sm text-secondary" role="status">
         <span class="visually-hidden">Cargando más...</span>
@@ -251,199 +232,70 @@
     </div>
   </div>
 
-  <!-- ========================================================== -->
-  <!-- OFFCANVAS CREAR LOTE                                       -->
-  <!-- ========================================================== -->
-  <div class="offcanvas-overlay" [class.active]="offcanvasCrearAbierto" (click)="cerrarOffcanvasCrear()"></div>
-  <div class="offcanvas-slide" [class.active]="offcanvasCrearAbierto">
+  <div class="offcanvas-overlay" [class.active]="modalIngresoAjusteAbierto" (click)="cerrarModalIngresoAjuste()"></div>
+  <div class="offcanvas-slide" [class.active]="modalIngresoAjusteAbierto">
     <div class="offcanvas-header">
-      <h5 class="offcanvas-title"><i class="bi bi-plus-circle me-2" style="color:#0d9488;"></i>Nuevo Lote</h5>
-      <button class="offcanvas-close" (click)="cerrarOffcanvasCrear()">&times;</button>
+      <h5 class="offcanvas-title"><i class="bi bi-sliders me-2" style="color:#f59e0b;"></i>Ajuste de stock</h5>
+      <button class="offcanvas-close" (click)="cerrarModalIngresoAjuste()">&times;</button>
     </div>
     <div class="offcanvas-body">
-      <form [formGroup]="formCrear">
-        <!-- Producto -->
+      <form [formGroup]="formIngresoAjuste">
         <div class="mb-3">
           <label class="form-label fw-semibold required">Producto</label>
-          <div class="input-group">
-            <input type="text" class="form-control" [value]="getProductoNombre(formCrear.get('productoId')?.value)"
-              placeholder="Seleccionar producto..." readonly>
-            <button class="btn btn-outline-secondary" type="button" (click)="abrirModalProductos()">
-              <i class="bi bi-search"></i>
-            </button>
-          </div>
+          <select class="form-select" formControlName="productoId" (change)="onProductoAjusteChange()">
+            <option [ngValue]="null">Seleccionar producto...</option>
+            <option *ngFor="let p of productos" [ngValue]="p.id">{{ p.nombre }}</option>
+          </select>
           <div class="invalid-feedback"
-            *ngIf="formCrear.get('productoId')?.invalid && formCrear.get('productoId')?.touched">
+            *ngIf="formIngresoAjuste.get('productoId')?.invalid && formIngresoAjuste.get('productoId')?.touched">
             Selecciona un producto.
           </div>
         </div>
-
-        <!-- Proveedor -->
         <div class="mb-3">
-          <label class="form-label fw-semibold required">Proveedor</label>
-          <div class="input-group">
-            <input type="text" class="form-control" [value]="getProveedorNombre(formCrear.get('proveedorId')?.value)"
-              placeholder="Seleccionar proveedor..." readonly>
-            <button class="btn btn-outline-secondary" type="button" (click)="abrirModalProveedores()">
-              <i class="bi bi-search"></i>
-            </button>
-          </div>
-          <div class="invalid-feedback"
-            *ngIf="formCrear.get('proveedorId')?.invalid && formCrear.get('proveedorId')?.touched">
-            Selecciona un proveedor.
-          </div>
-        </div>
-
-        <!-- Número de Lote -->
-        <div class="mb-3">
-          <label class="form-label fw-semibold required">Número de Lote</label>
+          <label class="form-label fw-semibold required">Número de lote</label>
           <input type="text" class="form-control" formControlName="lote" placeholder="Ej: LOT2026-001">
-          <div class="invalid-feedback" *ngIf="formCrear.get('lote')?.invalid && formCrear.get('lote')?.touched">
-            El número de lote es obligatorio.
-          </div>
         </div>
-
-        <!-- ✅ NUEVO: Número de Factura -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">Número de Factura / Guía</label>
-          <input type="text" class="form-control" formControlName="numeroFactura" placeholder="Ej: F001-000123">
-          <div class="form-text text-muted small">Opcional. Evita registrar la misma factura dos veces.</div>
+          <label class="form-label fw-semibold required">Fecha de vencimiento</label>
+          <input type="date" class="form-control" formControlName="fechaVencimiento">
         </div>
-
-        <!-- Fechas -->
-        <div class="row g-3">
+        <div class="mb-3">
+          <label class="form-label fw-semibold required">Cantidad a ingresar</label>
+          <input type="number" class="form-control" formControlName="cantidad" min="1" step="1">
+        </div>
+        <div class="row g-3 mb-3">
           <div class="col-md-6">
-            <label class="form-label fw-semibold required">Fecha Ingreso</label>
-            <input type="text" class="form-control" [value]="fechaIngresoActual" readonly
-              style="background-color: #e9ecef; cursor: default;">
+            <label class="form-label fw-semibold">Precio compra (S/)</label>
+            <input type="number" class="form-control" formControlName="precioCompra" min="0" step="0.01"
+              placeholder="Opcional">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold required">Fecha Vencimiento</label>
-            <!-- ✅ NUEVO: Evento change para evaluar -->
-            <input type="date" class="form-control" formControlName="fechaVencimiento" (change)="evaluarVencimientoCorto()">
+            <label class="form-label fw-semibold">Precio venta (S/)</label>
+            <input type="number" class="form-control" formControlName="precioVenta" min="0" step="0.01"
+              placeholder="Precio vigente del producto">
           </div>
         </div>
-
-        <!-- ✅ NUEVO: Checkbox de Autorización -->
-        <div class="alert alert-warning mt-3 py-2" *ngIf="mostrarAutorizacion">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" formControlName="autorizarVencimientoCorto" id="checkAutorizacion">
-            <label class="form-check-label small fw-semibold" for="checkAutorizacion">
-              Autorizo el registro de este lote con vencimiento menor a 6 meses (Solo Admin).
-            </label>
-          </div>
+        <div class="alert alert-info py-2 small">
+          Este ingreso no se asocia a ningún proveedor ni compra. Se registra como ajuste de stock.
         </div>
-
-        <!-- Cantidad y Precios -->
-        <div class="mb-3 mt-3">
-          <label class="form-label fw-semibold required">Cantidad</label>
-          <input type="number" class="form-control" formControlName="cantidad" min="1">
+        <div class="mb-3">
+          <label class="form-label fw-semibold required">Motivo</label>
+          <input type="text" class="form-control" formControlName="motivo"
+            placeholder="Ej: Conteo físico inicial, corrección de inventario">
           <div class="invalid-feedback"
-            *ngIf="formCrear.get('cantidad')?.invalid && formCrear.get('cantidad')?.touched">
-            Cantidad mayor a 0.
+            *ngIf="formIngresoAjuste.get('motivo')?.invalid && formIngresoAjuste.get('motivo')?.touched">
+            Indica el motivo del ajuste.
           </div>
         </div>
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold required">Precio Compra (S/)</label>
-            <input type="number" class="form-control" formControlName="precioCompra" step="0.01" min="0.01">
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold required">Precio Venta (S/)</label>
-            <input type="number" class="form-control" formControlName="precioVenta" step="0.01" min="0.01">
-          </div>
-        </div>
-
-        <button class="btn btn-primary w-100 mt-3" style="background-color:#0d9488;border-color:#0d9488;"
-          (click)="guardarLote()" [disabled]="guardando || formCrear.invalid">
-          <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
-          {{ guardando ? 'Guardando...' : 'Guardar' }}
+        <button class="btn btn-warning w-100" (click)="guardarIngresoAjuste()"
+          [disabled]="guardandoIngresoAjuste || formIngresoAjuste.invalid">
+          <span *ngIf="guardandoIngresoAjuste" class="spinner-border spinner-border-sm me-1"></span>
+          {{ guardandoIngresoAjuste ? 'Guardando...' : 'Registrar ajuste' }}
         </button>
       </form>
     </div>
   </div>
 
-  <!-- ========================================================== -->
-  <!-- MODAL DE SELECCIÓN DE PRODUCTO (centrado)                 -->
-  <!-- ========================================================== -->
-  <div class="modal-overlay" [class.active]="modalProductosAbierto" (click)="cerrarModalProductos()"></div>
-  <div class="modal-seleccion" [class.active]="modalProductosAbierto">
-    <div class="modal-seleccion-header">
-      <h5 class="modal-seleccion-title"><i class="bi bi-box-seam me-2" style="color:#0d9488;"></i>Seleccionar Producto
-      </h5>
-      <button class="modal-seleccion-close" (click)="cerrarModalProductos()">&times;</button>
-    </div>
-    <div class="modal-seleccion-body">
-      <div class="input-group mb-3">
-        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-        <input type="text" class="form-control border-start-0" placeholder="Buscar producto..."
-          [(ngModel)]="filtroProductoModal" (input)="buscarProductosModal()">
-        <button class="btn btn-outline-secondary" (click)="filtroProductoModal=''; buscarProductosModal()">
-          <i class="bi bi-x-circle"></i>
-        </button>
-      </div>
-      <div class="modal-productos-lista" #productosScroll>
-        <div *ngFor="let p of productosModal" class="modal-producto-item" (click)="seleccionarProducto(p)">
-          <div class="d-flex align-items-center gap-3">
-            <div class="producto-imagen-mini">
-              <img [src]="p.imagen ? obtenerUrlCompleta(p.imagen) : 'assets/placeholder-producto.svg'" alt="Producto"
-                class="img-fluid rounded-3" (error)="onImageError($event)">
-            </div>
-            <div>
-              <div class="fw-semibold">{{ p.nombre }}</div>
-              <div class="text-muted small">ID: {{ p.id }}</div>
-            </div>
-          </div>
-        </div>
-        <div *ngIf="cargandoProductosModal" class="text-center py-3">
-          <div class="spinner-border spinner-border-sm text-secondary"></div>
-        </div>
-        <div *ngIf="!cargandoProductosModal && productosModal.length === 0" class="text-center py-4 text-muted">
-          <i class="bi bi-inbox display-6 d-block mb-2"></i>
-          No hay productos
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========================================================== -->
-  <!-- MODAL DE SELECCIÓN DE PROVEEDOR (centrado)                -->
-  <!-- ========================================================== -->
-  <div class="modal-overlay" [class.active]="modalProveedoresAbierto" (click)="cerrarModalProveedores()"></div>
-  <div class="modal-seleccion" [class.active]="modalProveedoresAbierto">
-    <div class="modal-seleccion-header">
-      <h5 class="modal-seleccion-title"><i class="bi bi-truck me-2" style="color:#f59e0b;"></i>Seleccionar Proveedor
-      </h5>
-      <button class="modal-seleccion-close" (click)="cerrarModalProveedores()">&times;</button>
-    </div>
-    <div class="modal-seleccion-body">
-      <div class="input-group mb-3">
-        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-        <input type="text" class="form-control border-start-0" placeholder="Buscar proveedor..."
-          [(ngModel)]="filtroProveedorModal" (input)="buscarProveedoresModal()">
-        <button class="btn btn-outline-secondary" (click)="filtroProveedorModal=''; buscarProveedoresModal()">
-          <i class="bi bi-x-circle"></i>
-        </button>
-      </div>
-      <div class="modal-proveedores-lista" #proveedoresScroll>
-        <div *ngFor="let prov of proveedoresModal" class="modal-proveedor-item" (click)="seleccionarProveedor(prov)">
-          <div class="fw-semibold">{{ prov.razonSocial }}</div>
-          <div class="text-muted small">RUC: {{ prov.ruc }}</div>
-        </div>
-        <div *ngIf="cargandoProveedoresModal" class="text-center py-3">
-          <div class="spinner-border spinner-border-sm text-secondary"></div>
-        </div>
-        <div *ngIf="!cargandoProveedoresModal && proveedoresModal.length === 0" class="text-center py-4 text-muted">
-          <i class="bi bi-inbox display-6 d-block mb-2"></i>
-          No hay proveedores
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========================================================== -->
-  <!-- OFFCANVAS DETALLE                                          -->
-  <!-- ========================================================== -->
   <div class="offcanvas-overlay" [class.active]="modalDetalleAbierto" (click)="cerrarDetalle()"></div>
   <div class="offcanvas-slide" [class.active]="modalDetalleAbierto">
     <div class="offcanvas-header">
@@ -453,7 +305,7 @@
     <div class="offcanvas-body" *ngIf="loteDetalle">
       <div class="text-center mb-3">
         <div class="producto-imagen-grande mx-auto">
-          <img [src]="obtenerImagenProducto(loteDetalle) || 'assets/placeholder-producto.svg'" alt="Producto"
+          <img [src]="obtenerImagenProducto(loteDetalle)" alt="Producto"
             class="img-fluid rounded-4" (error)="onImageError($event)">
         </div>
       </div>
@@ -464,13 +316,12 @@
         </div>
         <div class="col-6">
           <label class="text-muted small">Proveedor</label>
-          <div class="fw-semibold">{{ getProveedorNombre(loteDetalle.proveedorId) || 'No especificado' }}</div>
+          <div class="fw-semibold">{{ getProveedorNombre(loteDetalle.proveedorId) }}</div>
         </div>
         <div class="col-6">
           <label class="text-muted small">Lote</label>
           <div class="fw-semibold">{{ loteDetalle.lote }}</div>
         </div>
-        <!-- ✅ NUEVO: Factura en detalle -->
         <div class="col-6">
           <label class="text-muted small">Factura</label>
           <div class="fw-semibold">{{ loteDetalle.numeroFactura || '-' }}</div>
@@ -513,9 +364,6 @@
     </div>
   </div>
 
-  <!-- ========================================================== -->
-  <!-- OFFCANVAS AJUSTAR STOCK                                    -->
-  <!-- ========================================================== -->
   <div class="offcanvas-overlay" [class.active]="modalAjustarAbierto" (click)="cerrarModalAjustar()"></div>
   <div class="offcanvas-slide" [class.active]="modalAjustarAbierto">
     <div class="offcanvas-header">
@@ -524,7 +372,6 @@
     </div>
     <div class="offcanvas-body">
       <form [formGroup]="formAjustar">
-        <!-- Información del lote (solo lectura) -->
         <div class="mb-3">
           <label class="form-label fw-semibold">Producto</label>
           <div class="fw-bold">{{ getProductoNombre(loteAjustar?.productoId) }}</div>
@@ -537,11 +384,7 @@
           <label class="form-label fw-semibold">Stock Actual</label>
           <div class="fw-bold">{{ loteAjustar?.cantidad }}</div>
         </div>
-
-        <!-- Tipo de movimiento (oculto, siempre "ajuste") -->
         <input type="hidden" formControlName="tipoMovimiento">
-
-        <!-- Cantidad a ajustar -->
         <div class="mb-3">
           <label class="form-label fw-semibold required">Cantidad a ajustar</label>
           <input type="number" class="form-control" formControlName="cantidad" min="1" step="1" placeholder="Ej: 5">
@@ -550,14 +393,15 @@
             Ingresa una cantidad válida (mayor a 0).
           </div>
         </div>
-
-        <!-- Observación -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">Observación</label>
+          <label class="form-label fw-semibold required">Motivo del ajuste</label>
           <input type="text" class="form-control" formControlName="observacion"
-            placeholder="Motivo del ajuste (opcional)">
+            placeholder="Motivo del ajuste (obligatorio)">
+          <div class="invalid-feedback"
+            *ngIf="formAjustar.get('observacion')?.invalid && formAjustar.get('observacion')?.touched">
+            Indica el motivo del ajuste.
+          </div>
         </div>
-
         <button class="btn btn-warning w-100" (click)="guardarAjusteStock()"
           [disabled]="guardandoAjustar || formAjustar.invalid">
           <span *ngIf="guardandoAjustar" class="spinner-border spinner-border-sm me-1"></span>
@@ -567,9 +411,6 @@
     </div>
   </div>
 
-  <!-- ========================================================== -->
-  <!-- OFFCANVAS EDITAR LOTE                                      -->
-  <!-- ========================================================== -->
   <div class="offcanvas-overlay" [class.active]="modalEditarAbierto" (click)="cerrarModalEditar()"></div>
   <div class="offcanvas-slide" [class.active]="modalEditarAbierto">
     <div class="offcanvas-header">
@@ -578,24 +419,20 @@
     </div>
     <div class="offcanvas-body">
       <form [formGroup]="formEditar">
-        <!-- Producto (solo lectura) -->
         <div class="mb-3">
           <label class="form-label fw-semibold">Producto</label>
           <input type="text" class="form-control" [value]="getProductoNombre(formEditar.get('productoId')?.value)"
             readonly>
         </div>
-        <!-- Proveedor (solo lectura) -->
         <div class="mb-3">
           <label class="form-label fw-semibold">Proveedor</label>
           <input type="text" class="form-control"
-            [value]="getProveedorNombre(formEditar.get('proveedorId')?.value) || 'No especificado'" readonly>
+            [value]="getProveedorNombre(formEditar.get('proveedorId')?.value)" readonly>
         </div>
-        <!-- Número de Lote -->
         <div class="mb-3">
           <label class="form-label fw-semibold required">Número de Lote</label>
           <input type="text" class="form-control" formControlName="lote" placeholder="Ej: LOT2026-001">
         </div>
-        <!-- Fechas -->
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold required">Fecha Ingreso</label>
@@ -606,12 +443,10 @@
             <input type="date" class="form-control" formControlName="fechaVencimiento">
           </div>
         </div>
-        <!-- Cantidad -->
         <div class="mb-3">
           <label class="form-label fw-semibold required">Cantidad</label>
           <input type="number" class="form-control" formControlName="cantidad" min="0">
         </div>
-        <!-- Precios -->
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold required">Precio Compra (S/)</label>
@@ -622,7 +457,6 @@
             <input type="number" class="form-control" formControlName="precioVenta" step="0.01" min="0">
           </div>
         </div>
-
         <button class="btn btn-primary w-100" style="background-color:#3b82f6;border-color:#3b82f6;"
           (click)="actualizarLote()" [disabled]="guardandoEditar || formEditar.invalid">
           <span *ngIf="guardandoEditar" class="spinner-border spinner-border-sm me-1"></span>

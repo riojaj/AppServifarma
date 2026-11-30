@@ -1,0 +1,33 @@
+<div class="container-fluid py-4 gestion-compras-page">
+  <div class="mb-4">
+    <h2 class="mb-1 fw-bold"><i class="bi bi-bag-check me-2 text-primary"></i>Gestión de Compras</h2>
+    <p class="text-muted mb-0">Centraliza reposición, órdenes de compra y recepción de mercadería.</p>
+  </div>
+
+  <ul class="nav nav-pills gc-tabs mb-4 gap-2">
+    <li class="nav-item">
+      <a class="nav-link" routerLink="resumen" routerLinkActive="active">
+        <i class="bi bi-grid me-1"></i>Resumen
+      </a>
+    </li>
+    <li class="nav-item" *ngIf="esAdmin">
+      <a class="nav-link" routerLink="reposicion" routerLinkActive="active">
+        <i class="bi bi-box-seam me-1"></i>Reposición sugerida
+      </a>
+    </li>
+    <li class="nav-item" *ngIf="esAdmin">
+      <a class="nav-link" routerLink="ordenes" routerLinkActive="active">
+        <i class="bi bi-receipt me-1"></i>Órdenes de compra
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" routerLink="recepcion" routerLinkActive="active">
+        <i class="bi bi-truck me-1"></i>Recepción
+      </a>
+    </li>
+  </ul>
+
+  <div class="gc-content">
+    <router-outlet></router-outlet>
+  </div>
+</div>

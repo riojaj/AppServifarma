@@ -2,21 +2,33 @@ package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.ActualizarOrdenCompraRequest;
 import com.example.proyecto.app.dto.request.ItemReposicionRequest;
+import com.example.proyecto.app.dto.request.RecepcionRequest;
+import com.example.proyecto.app.dto.request.RegistroCompraRequest;
 import com.example.proyecto.app.dto.response.EnvioOrdenResponse;
 import com.example.proyecto.app.dto.response.OrdenCompraResponse;
+import com.example.proyecto.app.dto.response.UmbralVencimientoResponse;
 import com.example.proyecto.app.entity.*;
 import com.example.proyecto.app.entity.OrdenCompra.EstadoOrden;
+import com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento;
 import com.example.proyecto.app.exception.BusinessException;
+import com.example.proyecto.app.exception.DuplicadoException;
+import com.example.proyecto.app.exception.PermisoDenegadoException;
 import com.example.proyecto.app.exception.ResourceNotFoundException;
+import com.example.proyecto.app.mapper.OrdenCompraMapper;
+import com.example.proyecto.app.repository.HistorialCostoRepository;
+import com.example.proyecto.app.repository.LoteRepository;
+import com.example.proyecto.app.repository.MovimientoStockRepository;
 import com.example.proyecto.app.repository.OrdenCompraRepository;
 import com.example.proyecto.app.repository.ParametroSistemaRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.ProveedorRepository;
+import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.EmailService;
 import com.example.proyecto.app.service.OrdenCompraService;
 import com.example.proyecto.app.service.ReposicionService;
 import com.example.proyecto.app.util.OrdenCompraPdfGenerator;
 import com.example.proyecto.app.util.SecurityUtils;
+import com.example.proyecto.app.util.UmbralVencimientoProvider;
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +40,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Slf4j
@@ -45,6 +59,12 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     private final SecurityUtils securityUtils;
     private final OrdenCompraPdfGenerator pdfGenerator;
     private final EmailService emailService;
+    private final OrdenCompraMapper ordenCompraMapper;
+    private final LoteRepository loteRepository;
+    private final MovimientoStockRepository movimientoStockRepository;
+    private final HistorialCostoRepository historialCostoRepository;
+    private final AuditoriaRegistroService auditoriaRegistroService;
+    private final UmbralVencimientoProvider umbralVencimientoProvider;
 
     // ------------------------------------------------------------------ crear
 
@@ -133,9 +153,19 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
                 DetalleOrdenCompra d = it.next();
                 ActualizarOrdenCompraRequest.Linea l = porId.get(d.getId());
                 if (l == null) continue;
+                // RF31: no se puede borrar ni reducir por debajo de lo ya recibido.
+                int recibido = d.getCantidadRecibida() == null ? 0 : d.getCantidadRecibida();
                 if (l.getCantidad() == null || l.getCantidad() <= 0) {
+                    if (recibido > 0) {
+                        throw bad("La línea de " + d.getProducto().getNombre()
+                                + " ya recibió " + recibido + " unidad(es); no se puede eliminar.");
+                    }
                     it.remove(); // orphanRemoval borra la línea
                     continue;
+                }
+                if (l.getCantidad() < recibido) {
+                    throw bad("La línea de " + d.getProducto().getNombre() + " ya recibió " + recibido
+                            + " unidad(es); la cantidad no puede bajar de ese valor.");
                 }
                 d.setCantidadSolicitada(l.getCantidad());
                 if (l.getPrecio() != null) {
@@ -253,6 +283,302 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         return toResponse(ordenRepository.save(orden));
     }
 
+    // ================================================ RF31: registrar compra
+
+    @Override
+    @Transactional
+    public OrdenCompraResponse crearCompra(RegistroCompraRequest req) {
+        if (req == null || req.getLineas() == null || req.getLineas().isEmpty()) {
+            throw bad("La compra debe tener al menos un producto.");
+        }
+        if (req.getProveedorId() == null) {
+            throw bad("Debe indicar el proveedor de la compra.");
+        }
+        Proveedor proveedor = proveedorRepository.findById(req.getProveedorId())
+                .orElseThrow(() -> noEncontrada("Proveedor no encontrado: " + req.getProveedorId()));
+
+        // RF31: la misma factura/guía no puede registrarse dos veces para un proveedor.
+        String factura = req.getNumeroFactura() == null || req.getNumeroFactura().trim().isEmpty()
+                ? null : req.getNumeroFactura().trim();
+        if (factura != null && (ordenRepository.existsByProveedorIdAndNumeroFactura(proveedor.getId(), factura)
+                || loteRepository.existsByProveedorIdAndNumeroFactura(proveedor.getId(), factura))) {
+            throw new DuplicadoException("La factura/guía N° " + factura
+                    + " ya fue registrada para el proveedor " + proveedor.getRazonSocial());
+        }
+
+        Usuario usuario = securityUtils.getUsuarioAutenticado();
+        OrdenCompra orden = ordenCompraMapper.toEntity(req);
+        orden.setProveedor(proveedor);
+        orden.setUsuario(usuario);
+        orden.setNumeroFactura(factura);
+        orden.setEstado(EstadoOrden.borrador);
+        orden.setNotas(req.getNotas() == null || req.getNotas().isBlank() ? null : req.getNotas().trim());
+
+        for (RegistroCompraRequest.Linea linea : req.getLineas()) {
+            validarLineaCompra(linea);
+            Producto producto = productoRepository.findById(linea.getProductoId())
+                    .orElseThrow(() -> noEncontrada("Producto no encontrado: " + linea.getProductoId()));
+            if (!linea.getFechaVencimiento().isAfter(LocalDate.now())) {
+                throw bad("La fecha de vencimiento de '" + producto.getNombre() + "' debe ser una fecha futura.");
+            }
+            validarVencimiento(linea.getFechaVencimiento());
+
+            DetalleOrdenCompra detalle = ordenCompraMapper.toDetalle(linea);
+            detalle.setOrdenCompra(orden);
+            detalle.setProducto(producto);
+            if (linea.getPrecioVenta() != null) {
+                detalle.setPrecioVenta(linea.getPrecioVenta().setScale(2, RoundingMode.HALF_UP));
+            }
+            orden.getDetalles().add(detalle);
+        }
+        recalcularTotal(orden);
+        OrdenCompra guardada = ordenRepository.save(orden);
+
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.COMPRA_REGISTRADA, "COMPRAS",
+                "Compra registrada: factura/guía " + (factura == null ? "N/A" : factura)
+                        + " - " + proveedor.getRazonSocial(),
+                null,
+                "total=" + guardada.getTotal() + ", lineas=" + guardada.getDetalles().size(),
+                "ORDEN:" + guardada.getId());
+        log.info("Compra registrada: id={}, proveedor={}, factura={}, lineas={}",
+                guardada.getId(), proveedor.getRazonSocial(), factura, guardada.getDetalles().size());
+        return toResponse(guardada);
+    }
+
+    // =========================================== RF31: recepción de mercadería
+
+    @Override
+    @Transactional
+    public OrdenCompraResponse recepcionar(Integer id, RecepcionRequest req) {
+        OrdenCompra orden = buscar(id);
+        if (orden.getEstado() == EstadoOrden.anulada) {
+            throw bad("Una compra anulada no puede recibir mercadería.");
+        }
+        if (orden.getEstado() == EstadoOrden.recibida) {
+            throw bad("La compra ya fue recibida en su totalidad.");
+        }
+        if (req == null || req.getLineas() == null || req.getLineas().isEmpty()) {
+            throw bad("Debe indicar las cantidades recibidas en esta entrega.");
+        }
+
+        // Se resuelve el detalle de cada línea ANTES de tocar nada, para fallar con un mensaje claro.
+        Map<Integer, RecepcionRequest.Linea> porDetalle = new LinkedHashMap<>();
+        Map<Integer, DetalleOrdenCompra> detalles = new LinkedHashMap<>();
+        for (RecepcionRequest.Linea linea : req.getLineas()) {
+            if (linea.getDetalleId() == null) {
+                throw bad("Hay líneas de recepción sin detalle asociado.");
+            }
+            if (linea.getCantidadRecibida() == null || linea.getCantidadRecibida() <= 0) {
+                throw bad("Las cantidades recibidas deben ser mayores a cero.");
+            }
+            DetalleOrdenCompra detalle = orden.getDetalles().stream()
+                    .filter(d -> d.getId().equals(linea.getDetalleId()))
+                    .findFirst()
+                    .orElseThrow(() -> noEncontrada("La línea " + linea.getDetalleId()
+                            + " no pertenece a la compra " + id + "."));
+            if (linea.getCantidadRecibida() > detalle.pendiente()) {
+                throw bad("La línea de " + detalle.getProducto().getNombre() + " solo tiene "
+                        + detalle.pendiente() + " unidad(es) pendiente(es); no se puede recibir "
+                        + linea.getCantidadRecibida() + ".");
+            }
+            porDetalle.put(detalle.getId(), linea);
+            detalles.put(detalle.getId(), detalle);
+        }
+
+        Usuario usuario = securityUtils.getUsuarioAutenticado();
+        for (Map.Entry<Integer, DetalleOrdenCompra> entry : detalles.entrySet()) {
+            RecepcionRequest.Linea linea = porDetalle.get(entry.getKey());
+            DetalleOrdenCompra detalle = entry.getValue();
+            aplicarFallbackLinea(detalle, linea); // órdenes antiguas sin lote/vencimiento
+            validarVencimiento(detalle.getFechaVencimiento());
+            BigDecimal precioVenta = linea.getPrecioVenta() != null
+                    ? linea.getPrecioVenta().setScale(2, RoundingMode.HALF_UP)
+                    : detalle.getPrecioVenta();
+            if (precioVenta != null && precioVenta.signum() < 0) {
+                throw bad("El precio de venta no puede ser negativo.");
+            }
+            recepcionarDetalle(orden, detalle, linea.getCantidadRecibida(), usuario, precioVenta);
+        }
+
+        boolean completa = orden.getDetalles().stream().allMatch(d -> d.pendiente() == 0);
+        if (completa) {
+            orden.setEstado(EstadoOrden.recibida);
+        }
+        OrdenCompra guardada = ordenRepository.save(orden);
+
+        auditoriaRegistroService.registrar(
+                AuditoriaEvento.Accion.RECEPCION_MERCADERIA, "COMPRAS",
+                "Recepción de mercadería de la compra " + orden.getId() + " ("
+                        + (completa ? "completa" : "parcial") + ") - "
+                        + orden.getProveedor().getRazonSocial(),
+                null,
+                "lineas=" + porDetalle.size() + ", pendientesRestantes=" + pendientesTotales(orden)
+                        + ", estado=" + guardada.getEstado()
+                        + ", factura=" + (guardada.getNumeroFactura() == null ? "N/A" : guardada.getNumeroFactura()),
+                "ORDEN:" + guardada.getId());
+        log.info("Recepción registrada para la compra {}: {} (estado {})",
+                guardada.getId(), completa ? "completa" : "parcial", guardada.getEstado());
+        return toResponse(guardada);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UmbralVencimientoResponse obtenerUmbralVencimiento() {
+        int meses = umbralMesesVencimiento();
+        return new UmbralVencimientoResponse(meses,
+                "Los lotes que vencen en menos de " + meses + " meses requieren autorización de un administrador.");
+    }
+
+    // --------------------------------------------------------- helpers RF31
+
+    private void validarLineaCompra(RegistroCompraRequest.Linea linea) {
+        if (linea.getProductoId() == null) throw bad("Hay líneas de compra sin producto.");
+        if (linea.getCantidad() == null || linea.getCantidad() <= 0) {
+            throw bad("La cantidad debe ser mayor a cero.");
+        }
+        if (linea.getLote() == null || linea.getLote().trim().isEmpty()) {
+            throw bad("Cada producto debe indicar el código de lote.");
+        }
+        if (linea.getFechaVencimiento() == null) {
+            throw bad("Cada producto debe indicar la fecha de vencimiento.");
+        }
+        if (linea.getCostoUnitario() == null || linea.getCostoUnitario().signum() <= 0) {
+            throw bad("El costo unitario debe ser mayor a cero.");
+        }
+        if (linea.getPrecioVenta() != null && linea.getPrecioVenta().signum() < 0) {
+            throw bad("El precio de venta no puede ser negativo.");
+        }
+        linea.setLote(linea.getLote().trim());
+    }
+
+    /** Las órdenes creadas antes de RF31 no traen lote/vencimiento: se completan desde el request. */
+    private void aplicarFallbackLinea(DetalleOrdenCompra detalle, RecepcionRequest.Linea linea) {
+        if (detalle.getLote() == null || detalle.getLote().isBlank()) {
+            if (linea.getLote() == null || linea.getLote().trim().isEmpty()) {
+                throw bad("La línea de " + detalle.getProducto().getNombre()
+                        + " no tiene código de lote; indíquelo en la recepción.");
+            }
+            detalle.setLote(linea.getLote().trim());
+        }
+        if (detalle.getFechaVencimiento() == null) {
+            if (linea.getFechaVencimiento() == null) {
+                throw bad("La línea de " + detalle.getProducto().getNombre()
+                        + " no tiene fecha de vencimiento; indíquela en la recepción.");
+            }
+            detalle.setFechaVencimiento(linea.getFechaVencimiento());
+        }
+        if (!detalle.getFechaVencimiento().isAfter(LocalDate.now())) {
+            throw bad("La fecha de vencimiento de " + detalle.getProducto().getNombre() + " ya pasó.");
+        }
+    }
+
+    /**
+     * RF31: bloquea los lotes que vencen en menos del umbral configurado en
+     * parametros_sistema. Solo el rol 'admin' puede autorizar la excepción;
+     * el resto de los usuarios recibe PermisoDenegadoException (403).
+     */
+    private void validarVencimiento(LocalDate fechaVencimiento) {
+        long meses = ChronoUnit.MONTHS.between(LocalDate.now(), fechaVencimiento);
+        int umbral = umbralMesesVencimiento();
+        if (meses < umbral) {
+            if (!securityUtils.hasRole("admin")) {
+                throw new PermisoDenegadoException("El lote vence en " + meses + " mes(es), menos de los "
+                        + umbral + " meses requeridos. Solo un administrador puede autorizar esta recepción.");
+            }
+            log.warn("Recepción con vencimiento corto autorizada por administrador: {} meses (umbral {})",
+                    meses, umbral);
+        }
+    }
+
+    /**
+     * Lee el umbral desde parametros_sistema (insert idempotente si no existe).
+     * La lógica vive en UmbralVencimientoProvider, compartida con LoteServiceImpl.
+     */
+    private int umbralMesesVencimiento() {
+        return umbralVencimientoProvider.obtenerMeses();
+    }
+
+    /**
+     * Crea o fusiona el lote, registra el movimiento de stock tipo 'compra'
+     * y guarda el costo en el historial. Todo dentro de la transacción de la
+     * recepción (sin llamadas externas) para cumplir el objetivo de < 2 s.
+     */
+    private void recepcionarDetalle(OrdenCompra orden, DetalleOrdenCompra detalle, int recibidas, Usuario usuario,
+            BigDecimal precioVentaLinea) {
+        Producto producto = detalle.getProducto();
+        Proveedor proveedor = orden.getProveedor();
+        BigDecimal costo = detalle.getPrecioCompraEstimado();
+        BigDecimal precioVenta = precioVentaLinea != null ? precioVentaLinea
+                : (detalle.getPrecioVenta() != null ? detalle.getPrecioVenta()
+                : (producto.getPrecioVentaActual() != null ? producto.getPrecioVentaActual() : BigDecimal.ZERO));
+        if (precioVentaLinea != null) {
+            detalle.setPrecioVenta(precioVentaLinea);
+        }
+
+        Lote lote = loteRepository.findByLote(detalle.getLote()).orElse(null);
+        if (lote != null) {
+            if (!Objects.equals(lote.getProducto().getId(), producto.getId())
+                    || (lote.getProveedor() != null
+                    && !Objects.equals(lote.getProveedor().getId(), proveedor.getId()))
+                    || (lote.getProveedor() == null && proveedor != null)) {
+                throw new DuplicadoException("El código de lote '" + detalle.getLote()
+                        + "' ya existe y pertenece a otro producto o proveedor.");
+            }
+            lote.setCantidad(lote.getCantidad() + recibidas);
+            lote.setPrecioCompra(costo);
+            if (precioVentaLinea != null) {
+                lote.setPrecioVenta(precioVentaLinea);
+            }
+            if (lote.getEstado() == Lote.EstadoLote.agotado) {
+                lote.setEstado(Lote.EstadoLote.activo);
+            }
+            lote = loteRepository.save(lote);
+        } else {
+            lote = Lote.builder()
+                    .producto(producto)
+                    .proveedor(proveedor)
+                    .lote(detalle.getLote())
+                    .numeroFactura(orden.getNumeroFactura())
+                    .fechaIngreso(LocalDate.now())
+                    .fechaVencimiento(detalle.getFechaVencimiento())
+                    .cantidad(recibidas)
+                    .precioCompra(costo)
+                    .precioVenta(precioVenta)
+                    .estado(Lote.EstadoLote.activo)
+                    .build();
+            lote = loteRepository.save(lote);
+        }
+
+        movimientoStockRepository.save(MovimientoStock.builder()
+                .lote(lote)
+                .usuario(usuario)
+                .tipoMovimiento(TipoMovimiento.compra)
+                .cantidad(recibidas)
+                .costoUnitario(costo)
+                .observacion("Recepción de compra. Factura/guía: "
+                        + (orden.getNumeroFactura() == null ? "N/A" : orden.getNumeroFactura()))
+                .referenciaId(orden.getId())
+                .build());
+
+        historialCostoRepository.save(HistorialCosto.builder()
+                .producto(producto)
+                .proveedor(proveedor)
+                .ordenCompra(orden)
+                .numeroFactura(orden.getNumeroFactura())
+                .lote(detalle.getLote())
+                .costoUnitario(costo)
+                .cantidad(recibidas)
+                .build());
+
+        detalle.setCantidadRecibida((detalle.getCantidadRecibida() == null ? 0 : detalle.getCantidadRecibida())
+                + recibidas);
+    }
+
+    private long pendientesTotales(OrdenCompra orden) {
+        return orden.getDetalles().stream().mapToLong(DetalleOrdenCompra::pendiente).sum();
+    }
+
     // -------------------------------------------------------------- helpers
 
     private OrdenCompra buscar(Integer id) {
@@ -302,6 +628,8 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         r.setUsuarioId(o.getUsuario().getId());
         r.setFechaCreacion(o.getFechaCreacion());
         r.setEstado(o.getEstado().name());
+        r.setNumeroFactura(o.getNumeroFactura());
+        r.setEstadoRecepcion(estadoRecepcion(o));
         r.setTotal(o.getTotal());
         r.setFechaEnvio(o.getFechaEnvio());
         r.setCanalEnvio(o.getCanalEnvio());
@@ -314,8 +642,23 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
             x.setCantidad(d.getCantidadSolicitada());
             x.setPrecio(d.getPrecioCompraEstimado());
             x.setSubtotal(d.getPrecioCompraEstimado().multiply(BigDecimal.valueOf(d.getCantidadSolicitada())));
+            x.setLote(d.getLote());
+            x.setFechaVencimiento(d.getFechaVencimiento());
+            x.setPrecioVenta(d.getPrecioVenta());
+            x.setCantidadRecibida(d.getCantidadRecibida() == null ? 0 : d.getCantidadRecibida());
+            x.setPendiente(d.pendiente());
             return x;
         }).toList());
         return r;
+    }
+
+    /** Estado de recepción derivado de las cantidades recibidas (pendiente | parcial | recibida). */
+    private String estadoRecepcion(OrdenCompra o) {
+        long recibido = o.getDetalles().stream()
+                .mapToLong(d -> d.getCantidadRecibida() == null ? 0 : d.getCantidadRecibida()).sum();
+        long total = o.getDetalles().stream()
+                .mapToLong(DetalleOrdenCompra::getCantidadSolicitada).sum();
+        if (recibido == 0) return "pendiente";
+        return recibido >= total ? "recibida" : "parcial";
     }
 }

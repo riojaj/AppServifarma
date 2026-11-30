@@ -7,7 +7,10 @@ import {
   CanalEnvio,
   EnvioOrdenResponse,
   EstadoOrden,
-  OrdenCompra
+  OrdenCompra,
+  RecepcionRequest,
+  RegistroCompraRequest,
+  UmbralVencimientoResponse
 } from '../models/orden-compra.model';
 
 @Injectable({
@@ -15,6 +18,7 @@ import {
 })
 export class OrdenCompraService {
   private apiUrl = `${environment.apiUrl}/ordenes-compra`;
+  private comprasUrl = `${environment.apiUrl}/compras`;
 
   constructor(private http: HttpClient) { }
 
@@ -44,5 +48,28 @@ export class OrdenCompraService {
 
   anular(id: number): Observable<OrdenCompra> {
     return this.http.post<OrdenCompra>(`${this.apiUrl}/${id}/anular`, {});
+  }
+
+  // ==================== RF31: COMPRAS / RECEPCIÓN ====================
+  listarCompras(estado?: EstadoOrden | ''): Observable<OrdenCompra[]> {
+    let params = new HttpParams();
+    if (estado) params = params.set('estado', estado);
+    return this.http.get<OrdenCompra[]>(this.comprasUrl, { params });
+  }
+
+  obtenerCompra(id: number): Observable<OrdenCompra> {
+    return this.http.get<OrdenCompra>(`${this.comprasUrl}/${id}`);
+  }
+
+  crearCompra(body: RegistroCompraRequest): Observable<OrdenCompra> {
+    return this.http.post<OrdenCompra>(this.comprasUrl, body);
+  }
+
+  recepcionarCompra(id: number, body: RecepcionRequest): Observable<OrdenCompra> {
+    return this.http.post<OrdenCompra>(`${this.comprasUrl}/${id}/recepcion`, body);
+  }
+
+  obtenerUmbralVencimiento(): Observable<UmbralVencimientoResponse> {
+    return this.http.get<UmbralVencimientoResponse>(`${this.comprasUrl}/umbral-vencimiento`);
   }
 }

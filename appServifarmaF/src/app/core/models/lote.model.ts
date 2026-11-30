@@ -1,7 +1,7 @@
 export interface Lote {
   id?: number;
   productoId: number;
-  proveedorId: number;
+  proveedorId?: number | null;
   lote: string;
   numeroFactura?: string; // ✅ NUEVO
   autorizarVencimientoCorto?: boolean; // ✅ NUEVO (solo para el request)

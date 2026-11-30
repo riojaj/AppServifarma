@@ -282,10 +282,9 @@ ADD COLUMN numero_factura VARCHAR(50) NULL AFTER lote;
 -- 2. Crear un índice único compuesto (proveedor_id + numero_factura).
 -- Esto garantiza a nivel de Base de Datos que no se pueda registrar 
 -- la misma factura dos veces para el mismo proveedor.
--- NOTA: En MySQL, los valores NULL no se consideran duplicados en un índice UNIQUE, 
--- por lo que los lotes antiguos (con factura NULL) no darán error.
-ALTER TABLE lotes 
-ADD CONSTRAINT uk_proveedor_factura UNIQUE (proveedor_id, numero_factura);
+-- NOTA RF31: la unicidad de factura por proveedor se valida en el servicio
+-- (OrdenCompraService/LoteService). El índice uk_proveedor_factura se crea
+-- de forma condicional al final del script, sin DROP INDEX.
 
 -- =====================================================================
 -- FIN DEL SCRIPT
@@ -488,3 +487,101 @@ DELETE FROM bitacora_comunicacion WHERE tipo = 'auditoria';
 
 ALTER TABLE bitacora_comunicacion
 MODIFY COLUMN tipo ENUM('novedad', 'recordatorio', 'incidencia') DEFAULT 'novedad';
+
+-- ============================================================
+-- RF31: REGISTRO DE COMPRAS Y RECEPCION DE LOTES (2026-05)
+-- Script idempotente para BD ya creadas. No toca seguridad.
+-- Re-ejecutable: comprueba existencia antes de cada cambio.
+-- ============================================================
+
+-- ordenes_compra: numero de factura/guia
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ordenes_compra' AND COLUMN_NAME = 'numero_factura');
+SET @sql = IF(@c = 0, 'ALTER TABLE ordenes_compra ADD COLUMN numero_factura VARCHAR(50) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- indice no unico para consulta por proveedor+factura (unicidad validada en servicio)
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ordenes_compra' AND INDEX_NAME = 'idx_ordenes_compra_proveedor_factura');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_ordenes_compra_proveedor_factura ON ordenes_compra(proveedor_id, numero_factura)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- detalle_ordenes_compra: datos de recepcion por linea
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ordenes_compra' AND COLUMN_NAME = 'lote');
+SET @sql = IF(@c = 0, 'ALTER TABLE detalle_ordenes_compra ADD COLUMN lote VARCHAR(50) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ordenes_compra' AND COLUMN_NAME = 'fecha_vencimiento');
+SET @sql = IF(@c = 0, 'ALTER TABLE detalle_ordenes_compra ADD COLUMN fecha_vencimiento DATE NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ordenes_compra' AND COLUMN_NAME = 'cantidad_recibida');
+SET @sql = IF(@c = 0, 'ALTER TABLE detalle_ordenes_compra ADD COLUMN cantidad_recibida INT NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- tabla historial de costos por producto/proveedor/lote (RF31)
+-- alineada con entidad HistorialCosto (producto, proveedor, ordenCompra, numeroFactura, lote, costoUnitario, cantidad, fecha, createdAt)
+CREATE TABLE IF NOT EXISTS historial_costos (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    producto_id     INT            NOT NULL,
+    proveedor_id    INT            NOT NULL,
+    orden_compra_id INT            NULL,
+    numero_factura  VARCHAR(50)    NULL,
+    lote            VARCHAR(50)    NULL,
+    costo_unitario  DECIMAL(10,2)  NOT NULL,
+    cantidad        INT            NOT NULL,
+    fecha           DATETIME       NOT NULL,
+    created_at      DATETIME       NULL,
+    CONSTRAINT fk_hc_producto  FOREIGN KEY (producto_id)     REFERENCES productos(id),
+    CONSTRAINT fk_hc_proveedor FOREIGN KEY (proveedor_id)    REFERENCES proveedores(id),
+    CONSTRAINT fk_hc_orden     FOREIGN KEY (orden_compra_id) REFERENCES ordenes_compra(id)
+);
+
+-- si la tabla ya existia con estructura parcial, asegurar columnas de la entidad (idempotente)
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_costos' AND COLUMN_NAME = 'cantidad');
+SET @sql = IF(@c = 0, 'ALTER TABLE historial_costos ADD COLUMN cantidad INT NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_costos' AND COLUMN_NAME = 'lote');
+SET @sql = IF(@c = 0, 'ALTER TABLE historial_costos ADD COLUMN lote VARCHAR(50) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_costos' AND COLUMN_NAME = 'created_at');
+SET @sql = IF(@c = 0, 'ALTER TABLE historial_costos ADD COLUMN created_at DATETIME NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_costos' AND COLUMN_NAME = 'orden_compra_id');
+SET @sql = IF(@c = 0, 'ALTER TABLE historial_costos ADD COLUMN orden_compra_id INT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_costos' AND COLUMN_NAME = 'numero_factura');
+SET @sql = IF(@c = 0, 'ALTER TABLE historial_costos ADD COLUMN numero_factura VARCHAR(50) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- parametro de negocio: meses minimos de vigencia de lote
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'meses_minimos_vencimiento_lote', '6', 'Meses minimos de vigencia de un lote antes de su vencimiento (RF31)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'meses_minimos_vencimiento_lote');
+
+-- uk_proveedor_factura en lotes: NO se elimina por DROP INDEX (Error 1553 si la FK lo necesita).
+-- Se crea solo si no existe; la unicidad real la valida el servicio (LoteServiceImpl).
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lotes' AND INDEX_NAME = 'uk_proveedor_factura');
+SET @sql = IF(@i = 0,
+    'ALTER TABLE lotes ADD CONSTRAINT uk_proveedor_factura UNIQUE (proveedor_id, numero_factura)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ordenes_compra' AND COLUMN_NAME = 'precio_venta');
+SET @sql = IF(@c = 0, 'ALTER TABLE detalle_ordenes_compra ADD COLUMN precio_venta DECIMAL(10,2) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lotes'
+            AND COLUMN_NAME = 'proveedor_id' AND IS_NULLABLE = 'NO');
+SET @sql = IF(@c > 0, 'ALTER TABLE lotes MODIFY COLUMN proveedor_id INT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

@@ -1,9 +1,15 @@
 package com.example.proyecto.app.service.impl;
 
+import com.example.proyecto.app.dto.request.AjusteIngresoLoteRequest;
 import com.example.proyecto.app.dto.request.LoteRequest;
+import com.example.proyecto.app.dto.request.RecepcionRequest;
+import com.example.proyecto.app.dto.request.RegistroCompraRequest;
 import com.example.proyecto.app.dto.response.LoteResponse;
+import com.example.proyecto.app.dto.response.OrdenCompraResponse;
 import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Lote;
+import com.example.proyecto.app.entity.MovimientoStock;
+import com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento;
 import com.example.proyecto.app.entity.Producto;
 import com.example.proyecto.app.entity.Proveedor;
 import com.example.proyecto.app.entity.Usuario;
@@ -19,6 +25,7 @@ import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.MovimientoStockRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.LoteService;
+import com.example.proyecto.app.service.OrdenCompraService;
 import com.example.proyecto.app.util.FechaUtils;
 import com.example.proyecto.app.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -26,9 +33,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -45,9 +53,7 @@ public class LoteServiceImpl implements LoteService {
     private final LoteMapper loteMapper;
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final SecurityUtils securityUtils;
-
-    // Constante para los meses de bloqueo
-    private static final long MESES_MINIMOS_VENCIMIENTO = 6;
+    private final OrdenCompraService ordenCompraService;
 
     // ==============================
     // OPERACIONES CRUD BÁSICAS
@@ -56,20 +62,19 @@ public class LoteServiceImpl implements LoteService {
     @Override
     @Transactional
     public LoteResponse crearLote(LoteRequest request) {
-        // 1. Validar que el producto exista
-        Producto producto = productoRepository.findById(request.getProductoId()).orElseThrow(
-                () -> new ResourceNotFoundException("Producto con ID " + request.getProductoId() + " no encontrado."));
-
-        // 2. Validar que el proveedor exista
-        Proveedor proveedor = proveedorRepository.findById(request.getProveedorId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Proveedor con ID " + request.getProveedorId() + " no encontrado."));
-
-        // 3. Validar que el usuario exista
-        Usuario usuario = usuarioRepository.findById(request.getUsuarioId()).orElseThrow(
-                () -> new ResourceNotFoundException("Usuario con ID " + request.getUsuarioId() + " no encontrado."));
-
-        // 4. Validar fechas
+        if (request.getProveedorId() == null) {
+            throw new ParametroInvalidoException("Debe indicar el proveedor del ingreso.");
+        }
+        if (request.getProductoId() == null || request.getCantidad() == null || request.getCantidad() <= 0) {
+            throw new ParametroInvalidoException("Debe indicar un producto y una cantidad mayor a cero.");
+        }
+        if (request.getPrecioCompra() == null || request.getPrecioCompra().signum() <= 0
+                || request.getPrecioVenta() == null || request.getPrecioVenta().signum() <= 0) {
+            throw new ParametroInvalidoException("Los precios de compra y venta deben ser mayores a cero.");
+        }
+        if (request.getFechaIngreso() == null || request.getFechaVencimiento() == null) {
+            throw new ParametroInvalidoException("Las fechas de ingreso y vencimiento son obligatorias.");
+        }
         if (request.getFechaVencimiento().isBefore(request.getFechaIngreso())) {
             throw new ParametroInvalidoException(
                     "La fecha de vencimiento no puede ser anterior a la fecha de ingreso.");
@@ -80,71 +85,109 @@ public class LoteServiceImpl implements LoteService {
         if (!request.getFechaVencimiento().isAfter(LocalDate.now())) {
             throw new ParametroInvalidoException("La fecha de vencimiento debe ser una fecha futura.");
         }
-
-        // 5. VALIDACIÓN RF31: Factura Duplicada
-        if (request.getNumeroFactura() != null && !request.getNumeroFactura().trim().isEmpty()) {
-            boolean facturaExiste = loteRepository.existsByProveedorIdAndNumeroFactura(
-                    request.getProveedorId(), request.getNumeroFactura());
-            if (facturaExiste) {
-                throw new DuplicadoException("La factura N° " + request.getNumeroFactura() + 
-                        " ya fue registrada para el proveedor " + proveedor.getRazonSocial());
-            }
-        } else {
-            // Si no mandan factura, la seteamos en null para evitar strings vacíos en BD
-            request.setNumeroFactura(null);
-        }
-
-        // 6. VALIDACIÓN RF31: Bloqueo de lotes con vencimiento menor a 6 meses
-        long mesesHastaVencimiento = ChronoUnit.MONTHS.between(LocalDate.now(), request.getFechaVencimiento());
-        if (mesesHastaVencimiento < MESES_MINIMOS_VENCIMIENTO) {
-            boolean autorizado = Boolean.TRUE.equals(request.getAutorizarVencimientoCorto());
-            
-            // Si el request no trae autorización, verificamos si el usuario logueado es ADMIN
-            if (!autorizado) {
-                autorizado = securityUtils.hasRole("admin");
-            }
-
-            if (!autorizado) {
-                throw new BusinessException("El lote vence en menos de 6 meses (" + mesesHastaVencimiento + 
-                        " meses). Se requiere autorización de un Administrador para registrarlo.");
-            }
-            log.warn("Lote con vencimiento corto registrado bajo autorización. Lote: {}, Meses: {}", 
-                    request.getLote(), mesesHastaVencimiento);
-        }
-
-        // 7. Verificar duplicado de número de lote (Tu validación original)
         if (loteRepository.findByLote(request.getLote()).isPresent()) {
             throw new DuplicadoException("Ya existe un lote con el número: " + request.getLote());
         }
 
-        // 8. Mapear y guardar lote
-        Lote lote = loteMapper.toEntity(request);
-        lote.setProducto(producto);
-        lote.setProveedor(proveedor);
-        Lote saved = loteRepository.save(lote);
-        log.info("Lote creado: {} para producto: {}", saved.getLote(), producto.getNombre());
+        RegistroCompraRequest.Linea linea = new RegistroCompraRequest.Linea();
+        linea.setProductoId(request.getProductoId());
+        linea.setCantidad(request.getCantidad());
+        linea.setLote(request.getLote().trim());
+        linea.setFechaVencimiento(request.getFechaVencimiento());
+        linea.setCostoUnitario(request.getPrecioCompra());
+        linea.setPrecioVenta(request.getPrecioVenta());
 
-        // 9. CREAR MOVIMIENTO DE STOCK (COMPRA)
-        com.example.proyecto.app.entity.MovimientoStock movimiento = com.example.proyecto.app.entity.MovimientoStock
-                .builder().lote(saved).usuario(usuario)
-                .tipoMovimiento(com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento.compra)
-                .cantidad(saved.getCantidad()).costoUnitario(saved.getPrecioCompra())
-                .observacion("Ingreso inicial de lote. Factura: " + (saved.getNumeroFactura() != null ? saved.getNumeroFactura() : "N/A"))
+        RegistroCompraRequest compra = new RegistroCompraRequest();
+        compra.setProveedorId(request.getProveedorId());
+        compra.setNumeroFactura(request.getNumeroFactura() == null || request.getNumeroFactura().isBlank()
+                ? null : request.getNumeroFactura().trim());
+        compra.setLineas(List.of(linea));
+
+        OrdenCompraResponse orden = ordenCompraService.crearCompra(compra);
+        if (orden.getDetalles() == null || orden.getDetalles().isEmpty()
+                || orden.getDetalles().get(0).getId() == null) {
+            throw new BusinessException("No se pudo resolver la línea de la compra para registrar el ingreso.");
+        }
+
+        RecepcionRequest.Linea recepcionLinea = new RecepcionRequest.Linea();
+        recepcionLinea.setDetalleId(orden.getDetalles().get(0).getId());
+        recepcionLinea.setCantidadRecibida(request.getCantidad());
+        recepcionLinea.setPrecioVenta(request.getPrecioVenta());
+        RecepcionRequest recepcion = new RecepcionRequest();
+        recepcion.setLineas(List.of(recepcionLinea));
+        ordenCompraService.recepcionar(orden.getId(), recepcion);
+
+        Lote guardado = loteRepository.findByLote(linea.getLote())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No se pudo obtener el lote registrado: " + linea.getLote()));
+        log.info("Ingreso registrado por RF31 para el lote: {}", guardado.getLote());
+        return loteMapper.toResponse(guardado);
+    }
+
+    @Override
+    @Transactional
+    public LoteResponse registrarAjusteIngreso(AjusteIngresoLoteRequest request) {
+        if (request.getProductoId() == null || request.getCantidad() == null || request.getCantidad() <= 0) {
+            throw new ParametroInvalidoException("Debe indicar un producto y una cantidad mayor a cero.");
+        }
+        if (request.getFechaVencimiento() == null || !request.getFechaVencimiento().isAfter(LocalDate.now())) {
+            throw new ParametroInvalidoException("La fecha de vencimiento debe ser una fecha futura.");
+        }
+        if (request.getMotivo() == null || request.getMotivo().isBlank()) {
+            throw new ParametroInvalidoException("El motivo del ajuste es obligatorio.");
+        }
+        if (request.getPrecioCompra() != null && request.getPrecioCompra().signum() < 0
+                || request.getPrecioVenta() != null && request.getPrecioVenta().signum() < 0) {
+            throw new ParametroInvalidoException("Los precios no pueden ser negativos.");
+        }
+        String numeroLote = request.getLote() == null ? null : request.getLote().trim();
+        if (numeroLote == null || numeroLote.isEmpty()) {
+            throw new ParametroInvalidoException("El número de lote es obligatorio.");
+        }
+        if (loteRepository.findByLote(numeroLote).isPresent()) {
+            throw new DuplicadoException("Ya existe un lote con el número: " + numeroLote);
+        }
+
+        Producto producto = productoRepository.findById(request.getProductoId()).orElseThrow(
+                () -> new ResourceNotFoundException("Producto con ID " + request.getProductoId() + " no encontrado."));
+        BigDecimal precioCompra = request.getPrecioCompra() != null
+                ? request.getPrecioCompra() : BigDecimal.ZERO;
+        BigDecimal precioVenta = request.getPrecioVenta() != null
+                ? request.getPrecioVenta()
+                : (producto.getPrecioVentaActual() != null ? producto.getPrecioVentaActual() : BigDecimal.ZERO);
+
+        Lote lote = Lote.builder()
+                .producto(producto)
+                .proveedor(null)
+                .lote(numeroLote)
+                .numeroFactura(null)
+                .fechaIngreso(LocalDate.now())
+                .fechaVencimiento(request.getFechaVencimiento())
+                .cantidad(request.getCantidad())
+                .precioCompra(precioCompra)
+                .precioVenta(precioVenta)
+                .estado(Lote.EstadoLote.activo)
                 .build();
+        Lote guardado = loteRepository.save(lote);
 
-        movimientoStockRepository.save(movimiento);
-        log.info("Movimiento de compra registrado para el lote ID: {}", saved.getId());
+        Usuario usuario = securityUtils.getUsuarioAutenticado();
+        movimientoStockRepository.save(MovimientoStock.builder()
+                .lote(guardado)
+                .usuario(usuario)
+                .tipoMovimiento(TipoMovimiento.ajuste)
+                .cantidad(request.getCantidad())
+                .costoUnitario(precioCompra)
+                .observacion(request.getMotivo().trim())
+                .build());
 
-        // 10. REGISTRAR EVENTO DE AUDITORÍA (RF34)
         auditoriaRegistroService.registrar(
-                AuditoriaEvento.Accion.LOTE_CREADO, "INVENTARIO",
-                "Lote creado: " + saved.getLote() + " - " + producto.getNombre(),
+                AuditoriaEvento.Accion.AJUSTE_STOCK, "INVENTARIO",
+                "Ingreso sin proveedor: " + numeroLote + " - " + producto.getNombre(),
                 null,
-                "lote=" + saved.getLote() + ", cantidad=" + saved.getCantidad()
-                        + ", proveedor=" + proveedor.getRazonSocial(),
-                "LOTE:" + saved.getId());
+                "cantidad=" + guardado.getCantidad() + ", motivo=" + request.getMotivo().trim(),
+                "LOTE:" + guardado.getId());
 
-        return loteMapper.toResponse(saved);
+        return loteMapper.toResponse(guardado);
     }
 
     @Override
@@ -166,10 +209,14 @@ public class LoteServiceImpl implements LoteService {
 
         // 3. Validar que el proveedor exista (si se cambia)
         Proveedor proveedor;
-        if (!lote.getProveedor().getId().equals(request.getProveedorId())) {
+        if (request.getProveedorId() != null
+                && (lote.getProveedor() == null
+                || !Objects.equals(lote.getProveedor().getId(), request.getProveedorId()))) {
             proveedor = proveedorRepository.findById(request.getProveedorId())
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Proveedor con ID " + request.getProveedorId() + " no encontrado."));
+        } else if (request.getProveedorId() == null) {
+            proveedor = null;
         } else {
             proveedor = lote.getProveedor();
         }

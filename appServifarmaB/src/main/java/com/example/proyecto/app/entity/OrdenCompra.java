@@ -36,6 +36,11 @@ public class OrdenCompra {
     @Column(nullable = false)
     private EstadoOrden estado = EstadoOrden.borrador;
 
+    // RF31: número de factura o guía de remisión del proveedor.
+    // Permite NULL porque algunas entregas llegan solo con guía.
+    @Column(name = "numero_factura", length = 50)
+    private String numeroFactura;
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal total = BigDecimal.ZERO;
 

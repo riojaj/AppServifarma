@@ -105,6 +105,8 @@ public class AuditoriaEvento {
         LOTE_ACTUALIZADO,
         LOTE_ELIMINADO,
         LOTE_DETERIORADO,
-        LOTE_VENCIDO
+        LOTE_VENCIDO,
+        COMPRA_REGISTRADA,
+        RECEPCION_MERCADERIA
     }
 }

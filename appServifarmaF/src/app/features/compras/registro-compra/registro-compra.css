@@ -1,0 +1,4 @@
+.registro-compra-page .card { border-radius: 0.75rem; }
+.registro-compra-page .table > :not(caption) > * > * { vertical-align: middle; }
+.registro-compra-page .form-label { font-size: 0.875rem; }
+.registro-compra-page .badge { font-weight: 500; }

@@ -3,6 +3,7 @@ package com.example.proyecto.app.dto.response;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,6 +18,13 @@ public class OrdenCompraResponse {
     private Integer usuarioId;
     private LocalDateTime fechaCreacion;
     private String estado;
+    /** Número de factura/guía del proveedor (RF31). */
+    private String numeroFactura;
+    /**
+     * Estado de la recepción de mercadería, derivado de las cantidades
+     * recibidas: pendiente | parcial | recibida (RF31).
+     */
+    private String estadoRecepcion;
     private BigDecimal total;
     private LocalDateTime fechaEnvio;
     private String canalEnvio;
@@ -31,5 +39,12 @@ public class OrdenCompraResponse {
         private Integer cantidad;
         private BigDecimal precio;
         private BigDecimal subtotal;
+        /** Código de lote de la compra (RF31). */
+        private String lote;
+        private LocalDate fechaVencimiento;
+        private BigDecimal precioVenta;
+        private Integer cantidadRecibida;
+        /** Unidades pendientes de recepción (RF31). */
+        private Integer pendiente;
     }
 }

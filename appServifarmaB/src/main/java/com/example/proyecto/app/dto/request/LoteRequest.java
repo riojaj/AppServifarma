@@ -21,7 +21,6 @@ public class LoteRequest {
     @NotNull(message = "El ID del producto es obligatorio")
     private Integer productoId;
 
-    @NotNull(message = "El ID del proveedor es obligatorio")
     private Integer proveedorId;
 
     @NotBlank(message = "El número de lote es obligatorio")
@@ -32,7 +31,9 @@ public class LoteRequest {
     @Size(max = 50, message = "El número de factura no puede exceder los 50 caracteres")
     private String numeroFactura;
 
-    // ✅ NUEVO: Bandera para que un admin autorice lotes con vencimiento menor a 6 meses
+    // RF31: bandera informativa del frontend. NO autoriza nada por sí sola:
+    // la autorización de vencimientos cortos es exclusiva del rol 'admin',
+    // que el servidor verifica con SecurityUtils.hasRole("admin").
     private Boolean autorizarVencimientoCorto;
 
     @NotNull(message = "La fecha de ingreso es obligatoria")

@@ -1,5 +1,6 @@
 package com.example.proyecto.app.service;
 
+import com.example.proyecto.app.dto.request.AjusteIngresoLoteRequest;
 import com.example.proyecto.app.dto.request.LoteRequest;
 import com.example.proyecto.app.dto.response.LoteResponse;
 import com.example.proyecto.app.entity.Lote;
@@ -21,6 +22,8 @@ public interface LoteService {
      * @throws ParametroInvalidoException Si la fecha de vencimiento es anterior a la fecha de ingreso.
      */
     LoteResponse crearLote(LoteRequest request);
+
+    LoteResponse registrarAjusteIngreso(AjusteIngresoLoteRequest request);
 
     /**
      * Actualiza los datos de un lote existente.

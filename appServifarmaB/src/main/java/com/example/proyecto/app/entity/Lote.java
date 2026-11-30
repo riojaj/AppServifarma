@@ -30,7 +30,7 @@ public class Lote {
     private Producto producto;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "proveedor_id", nullable = false)
+    @JoinColumn(name = "proveedor_id")
     private Proveedor proveedor;
 
     @Column(length = 50, nullable = false)

@@ -12,6 +12,16 @@ export interface AjusteStockRequest {
   observacion: string;
 }
 
+export interface AjusteIngresoLoteRequest {
+  productoId: number;
+  lote: string;
+  fechaVencimiento: string;
+  cantidad: number;
+  precioCompra?: number | null;
+  precioVenta?: number | null;
+  motivo: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -116,6 +126,10 @@ export class LoteService {
 
   ajustarStock(id: number, data: AjusteStockRequest): Observable<{ mensaje: string }> {
     return this.http.patch<{ mensaje: string }>(`${this.apiUrl}/${id}/stock`, data);
+  }
+
+  registrarAjusteIngreso(data: AjusteIngresoLoteRequest): Observable<Lote> {
+    return this.http.post<Lote>(`${this.apiUrl}/ajuste-ingreso`, data);
   }
 
   actualizarLotesVencidos(): Observable<{ mensaje: string }> {

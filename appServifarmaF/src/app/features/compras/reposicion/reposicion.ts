@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+﻿import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -129,9 +129,9 @@ export class ReposicionComponent implements OnInit {
           this.cdr.detectChanges();
           // Una sola orden: se abre directamente. Varias: se muestra la lista de borradores.
           if (ordenes.length === 1) {
-            this.router.navigate(['/ordenes-compra', ordenes[0].id]);
+            this.router.navigate(['/compras/ordenes', ordenes[0].id]);
           } else {
-            this.router.navigate(['/ordenes-compra'], { queryParams: { estado: 'borrador' } });
+            this.router.navigate(['/compras/ordenes'], { queryParams: { estado: 'borrador' } });
           }
         },
         error: (err) => {

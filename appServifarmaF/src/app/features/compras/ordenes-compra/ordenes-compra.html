@@ -1,8 +1,8 @@
-<div class="page">
+﻿<div class="page">
 
   <!-- ===== Barra superior: Volver ===== -->
   <div class="topbar">
-    <a routerLink="/reposicion" class="btn-back">
+    <a routerLink="/compras/reposicion" class="btn-back">
       <i class="bi bi-arrow-left"></i><span>Volver</span>
     </a>
   </div>
@@ -16,7 +16,7 @@
         <p>Revisa, envía y da seguimiento a tus pedidos a proveedores.</p>
       </div>
     </div>
-    <a routerLink="/reposicion" class="btn-main">
+    <a routerLink="/compras/reposicion" class="btn-main">
       <i class="bi bi-box-seam"></i> Reposición sugerida
     </a>
   </header>
@@ -85,7 +85,7 @@
               <span class="pill" [ngClass]="'pill-' + o.estado">{{ o.estado }}</span>
             </td>
             <td class="right">
-              <a [routerLink]="['/ordenes-compra', o.id]" class="btn-open">
+              <a [routerLink]="['/compras/ordenes', o.id]" class="btn-open">
                 Abrir <i class="bi bi-arrow-right-short"></i>
               </a>
             </td>

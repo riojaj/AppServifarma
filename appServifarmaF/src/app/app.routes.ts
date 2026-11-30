@@ -1,4 +1,4 @@
-import { Routes } from '@angular/router';
+﻿import { Routes } from '@angular/router';
 import { LayoutComponent } from './core/layout/layout';
 import { LoginComponent } from './features/auth/login/login';
 import { DashboardComponent } from './features/dashboard/dashboard/dashboard';
@@ -32,32 +32,56 @@ export const routes: Routes = [
         ]
       },
       // ============================================================
-      // COMPRAS: REPOSICIÓN SUGERIDA (RF18) Y ÓRDENES DE COMPRA (RF31)
-      // Solo administrador (el backend también exige rol ADMIN)
+      // GESTIÓN DE COMPRAS (RF18/RF31)
       // ============================================================
       {
-        path: 'reposicion',
-        component: ReposicionComponent,
+        path: 'compras',
         canActivate: [AuthGuard],
-        data: { roles: ['admin'] }
-      },
-      {
-        path: 'ordenes-compra',
-        canActivate: [AuthGuard],
-        data: { roles: ['admin'] },
+        loadComponent: () => import('./features/compras/gestion-compras/gestion-compras')
+          .then(m => m.GestionComprasComponent),
         children: [
+          { path: '', redirectTo: 'resumen', pathMatch: 'full' },
           {
-            path: '',
-            loadComponent: () => import('./features/compras/ordenes-compra/ordenes-compra')
-              .then(m => m.OrdenesCompraComponent)
+            path: 'resumen',
+            loadComponent: () => import('./features/compras/resumen-compras/resumen-compras')
+              .then(m => m.ResumenComprasComponent)
           },
           {
-            path: ':id',
-            loadComponent: () => import('./features/compras/orden-compra-detalle/orden-compra-detalle')
-              .then(m => m.OrdenCompraDetalleComponent)
+            path: 'reposicion',
+            loadComponent: () => import('./features/compras/reposicion/reposicion')
+              .then(m => m.ReposicionComponent),
+            canActivate: [AuthGuard],
+            data: { roles: ['admin'] }
+          },
+          {
+            path: 'ordenes',
+            canActivate: [AuthGuard],
+            data: { roles: ['admin'] },
+            children: [
+              {
+                path: '',
+                loadComponent: () => import('./features/compras/ordenes-compra/ordenes-compra')
+                  .then(m => m.OrdenesCompraComponent)
+              },
+              {
+                path: ':id',
+                loadComponent: () => import('./features/compras/orden-compra-detalle/orden-compra-detalle')
+                  .then(m => m.OrdenCompraDetalleComponent)
+              }
+            ]
+          },
+          {
+            path: 'recepcion',
+            loadComponent: () => import('./features/compras/registro-compra/registro-compra')
+              .then(m => m.RegistroCompraComponent)
           }
         ]
       },
+      // Redirecciones de rutas antiguas
+      { path: 'reposicion', redirectTo: 'compras/reposicion', pathMatch: 'full' },
+      { path: 'ordenes-compra', redirectTo: 'compras/ordenes', pathMatch: 'full' },
+      { path: 'ordenes-compra/:id', redirectTo: ({ params }: any) => 'compras/ordenes/' + params['id'] },
+      { path: 'registro-compra', redirectTo: 'compras/recepcion', pathMatch: 'full' },
       {
         path: 'fabricantes',
         children: [
