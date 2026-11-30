@@ -1,13 +1,59 @@
-.gestion-compras-page .gc-tabs .nav-link {
-  color: #495057;
-  background: #f1f3f5;
-  border-radius: 0.5rem;
-  font-weight: 500;
+:host {
+  --gc-primary: #2563eb;
+  --gc-border: #e2e8f0;
+  --gc-muted: #64748b;
 }
-.gestion-compras-page .gc-tabs .nav-link.active {
+
+.gc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .4rem;
+  background: #fff;
+  border: 1px solid var(--gc-border);
+  border-radius: 16px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .05);
+}
+
+.gc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .7rem 1.1rem;
+  border-radius: 12px;
+  color: var(--gc-muted);
+  font-size: .9rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background .15s ease, color .15s ease, transform .15s ease;
+}
+
+.gc-tab:hover {
+  color: var(--gc-primary);
+  background: #eff6ff;
+  transform: translateY(-1px);
+}
+
+.gc-tab.active {
   color: #fff;
-  background: #0d6efd;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, .28);
 }
-.gestion-compras-page .gc-tabs .nav-link:hover:not(.active) {
-  background: #e9ecef;
+
+.gc-tab.active::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: .15rem;
+  border-radius: 50%;
+  background: #bfdbfe;
+}
+
+.gc-content {
+  min-height: 320px;
+}
+
+@media (max-width: 576px) {
+  .gc-tabs { display: grid; grid-template-columns: 1fr; }
+  .gc-tab { justify-content: center; }
 }

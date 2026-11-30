@@ -11,5 +11,8 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ReposicionResumenResponse {
     private LocalDateTime ultimaGeneracion;
-    private int productosPendientes;
+    private long productosPendientes;
+    private long productosAprobados;
+    private long productosConvertidos;
 }
+

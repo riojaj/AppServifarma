@@ -58,6 +58,10 @@ public interface LoteRepository extends JpaRepository<Lote, Integer> {
     @Query("SELECT COALESCE(SUM(l.cantidad), 0) FROM Lote l WHERE l.producto.id = :productoId AND l.estado = :estado")
     Integer sumCantidadByProductoIdAndEstado(@Param("productoId") Integer productoId, @Param("estado") Lote.EstadoLote estado);
 
+    @Query("SELECT l.producto.id, COALESCE(SUM(l.cantidad), 0) FROM Lote l " +
+            "WHERE l.estado = :estado GROUP BY l.producto.id")
+    List<Object[]> sumStockAgrupado(@Param("estado") Lote.EstadoLote estado);
+
     /**
      * Verifica si un producto tiene al menos un lote activo con stock disponible.
      */

@@ -1,75 +1,105 @@
 <div class="page">
 
-  <!-- ===== Barra superior: Volver ===== -->
-  <div class="topbar">
-    <a routerLink="/dashboard" class="btn-back">
-      <i class="bi bi-arrow-left"></i><span>Volver</span>
-    </a>
-  </div>
-
-  <!-- ===== Encabezado ===== -->
   <header class="page-header">
     <div class="title-wrap">
       <div class="title-icon"><i class="bi bi-box-seam"></i></div>
       <div>
-        <h1>Reposición Sugerida</h1>
-        <p>Sugerencias de compra basadas en el historial de ventas (90 días) y la demanda insatisfecha.</p>
+        <h1>Reposición sugerida</h1>
+        <p>Productos en stock mínimo, con cantidades calculadas y listas para aprobar.</p>
       </div>
     </div>
-
     <div class="header-actions">
-      <a routerLink="/ordenes-compra" class="btn-soft">
+      <a routerLink="/compras/ordenes" class="btn-soft">
         <i class="bi bi-receipt"></i> Órdenes de compra
       </a>
-      <button class="btn-main" (click)="generarOrden()"
-              [disabled]="productosAComprar === 0 || cargando || generando">
-        <span *ngIf="generando" class="spinner-border spinner-border-sm"></span>
-        <i *ngIf="!generando" class="bi bi-file-earmark-check"></i>
-        {{ generando ? 'Generando…' : 'Convertir a Orden de Compra' }}
+      <button type="button" class="btn-soft" (click)="generarAhora()" [disabled]="generando || cargando">
+        <i class="bi bi-arrow-clockwise"></i> Generar ahora
+      </button>
+      <button type="button" class="btn-main" (click)="aprobarYGenerar()" [disabled]="!puedeGenerar">
+        <span *ngIf="generando" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="!generando" class="bi bi-check2-circle"></i>
+        {{ generando ? 'Generando…' : 'Aprobar y generar orden' }}
       </button>
     </div>
   </header>
 
-  <!-- ===== Cargando ===== -->
-  <div *ngIf="cargando" class="loading">
-    <div class="spinner-border text-primary" role="status"></div>
-    <p>Calculando reposición sugerida…</p>
+  <div *ngIf="ordenesGeneradas.length > 0" class="success-banner">
+    <div class="success-icon"><i class="bi bi-check-circle-fill"></i></div>
+    <div class="flex-grow-1">
+      <strong>Compra generada correctamente</strong>
+      <p class="mb-0">
+        <ng-container *ngFor="let orden of ordenesGeneradas; let ultimo = last">
+          <a [routerLink]="['/compras/ordenes', orden.id]">Orden #{{ orden.id }}</a>{{ ultimo ? '' : ', ' }}
+        </ng-container>
+        ya están en borrador.
+      </p>
+    </div>
+    <a routerLink="/compras/ordenes" [queryParams]="{ estado: 'borrador' }" class="btn-soft btn-sm">
+      Ir a Órdenes de compra <i class="bi bi-arrow-right ms-1"></i>
+    </a>
   </div>
 
-  <ng-container *ngIf="!cargando">
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-icon danger"><i class="bi bi-exclamation-triangle"></i></div>
+      <div><span class="kpi-label">Pendientes</span><strong class="kpi-value">{{ pagina?.pendientes ?? 0 }}</strong></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-icon info"><i class="bi bi-check2-square"></i></div>
+      <div><span class="kpi-label">Aprobadas</span><strong class="kpi-value">{{ pagina?.aprobadas ?? 0 }}</strong></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-icon success"><i class="bi bi-file-earmark-check"></i></div>
+      <div><span class="kpi-label">Convertidas</span><strong class="kpi-value">{{ pagina?.convertidas ?? 0 }}</strong></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-icon wallet"><i class="bi bi-cash-coin"></i></div>
+      <div><span class="kpi-label">Seleccionado</span><strong class="kpi-value">S/ {{ totalSeleccionado | number:'1.2-2' }}</strong></div>
+    </div>
+  </section>
 
-    <!-- ===== Indicadores ===== -->
-    <section class="kpis" *ngIf="sugerencias.length > 0">
-      <div class="kpi">
-        <div class="kpi-icon danger"><i class="bi bi-exclamation-triangle"></i></div>
-        <div>
-          <span class="kpi-label">Productos por reponer</span>
-          <strong class="kpi-value">{{ sugerencias.length }}</strong>
-        </div>
+  <section class="card-box">
+    <div class="filters">
+      <div class="buscador">
+        <i class="bi bi-search"></i>
+        <input type="search" placeholder="Buscar producto o código…"
+               [ngModel]="filtros.busqueda" (ngModelChange)="onBusqueda($event)">
       </div>
-      <div class="kpi">
-        <div class="kpi-icon info"><i class="bi bi-cart-check"></i></div>
-        <div>
-          <span class="kpi-label">Incluidos en la compra</span>
-          <strong class="kpi-value">{{ productosAComprar }}</strong>
-        </div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-icon success"><i class="bi bi-cash-coin"></i></div>
-        <div>
-          <span class="kpi-label">Total estimado</span>
-          <strong class="kpi-value">S/ {{ totalEstimado | number:'1.2-2' }}</strong>
-        </div>
-      </div>
-    </section>
+      <select class="filtro" [(ngModel)]="filtros.estado" (ngModelChange)="cambiarEstado(filtros.estado)">
+        <option value="">Todos los estados</option>
+        <option *ngFor="let estado of estados" [value]="estado">{{ etiquetaEstado(estado) }}</option>
+      </select>
+      <select class="filtro" [(ngModel)]="filtros.proveedorId" (ngModelChange)="cambiarProveedor(filtros.proveedorId)">
+        <option [ngValue]="null">Todos los proveedores</option>
+        <option *ngFor="let proveedor of proveedores" [ngValue]="proveedor.id">{{ proveedor.razonSocial }}</option>
+      </select>
+      <button type="button" class="btn-link" *ngIf="hayFiltros" (click)="limpiarFiltros()">
+        <i class="bi bi-x-circle"></i> Limpiar
+      </button>
+      <button type="button" class="btn-link" (click)="seleccionarPendientes()">
+        <i class="bi bi-list-check"></i> Seleccionar pendientes
+      </button>
+    </div>
 
-    <!-- ===== Tabla ===== -->
-    <section class="card-box">
+    <div *ngIf="cargando" class="skeleton-wrap">
+      <div *ngFor="let fila of esqueleto" class="skeleton-row">
+        <span class="skeleton sk-check"></span>
+        <span class="skeleton sk-name"></span>
+        <span class="skeleton sk-cell"></span>
+        <span class="skeleton sk-cell"></span>
+        <span class="skeleton sk-cell"></span>
+        <span class="skeleton sk-wide"></span>
+        <span class="skeleton sk-cell"></span>
+        <span class="skeleton sk-state"></span>
+      </div>
+    </div>
 
+    <ng-container *ngIf="!cargando">
       <div *ngIf="sugerencias.length === 0" class="empty">
-        <div class="empty-icon ok"><i class="bi bi-check-circle"></i></div>
-        <h3>¡Todo en orden!</h3>
-        <p>Ningún producto está en el stock mínimo o por debajo. No hay nada que reponer hoy.</p>
+        <div class="empty-icon"><i class="bi bi-check-circle"></i></div>
+        <h3>{{ hayFiltros ? 'Sin resultados' : '¡Todo en orden!' }}</h3>
+        <p>{{ hayFiltros ? 'Prueba con otros filtros o limpia la búsqueda.' : 'No hay productos en stock mínimo ni por debajo.' }}</p>
+        <button type="button" class="btn-soft" *ngIf="hayFiltros" (click)="limpiarFiltros()">Limpiar filtros</button>
       </div>
 
       <ng-container *ngIf="sugerencias.length > 0">
@@ -77,88 +107,122 @@
           <table class="tabla">
             <thead>
               <tr>
+                <th class="check-col"></th>
                 <th>Producto</th>
-                <th>Stock</th>
-                <th class="center">Mín.</th>
-                <th class="center">Prom. venta</th>
-                <th class="center">Cantidad</th>
-                <th>Proveedor</th>
-                <th class="right">Precio est.</th>
+                <th class="center">Stock actual</th>
+                <th class="center">Stock mín.</th>
+                <th class="center">Ventas 90 días</th>
+                <th>Proveedor sugerido</th>
+                <th class="center">Cant. sugerida</th>
+                <th class="center">Cantidad editable</th>
+                <th>Proveedor elegido</th>
                 <th class="right">Subtotal</th>
+                <th class="center">Estado</th>
+                <th class="center">Acción</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let item of sugerencias; trackBy: trackByProducto">
-
+              <tr *ngFor="let item of sugerencias; trackBy: trackById"
+                  [class.fila-seleccionada]="seleccionados.has(item.id)">
+                <td class="check-col">
+                  <input type="checkbox" class="form-check-input"
+                         [checked]="seleccionados.has(item.id)"
+                         [disabled]="!puedeSeleccionar(item)"
+                         (change)="toggleSeleccion(item, $event)">
+                </td>
                 <td>
                   <div class="prod-name">{{ item.nombreProducto }}</div>
-                  <div class="prod-sub">{{ item.ventas90Dias }} u. vendidas en 90 días</div>
+                  <div class="prod-sub">Promedio: {{ item.promedioDiario | number:'1.2-2' }} u/día</div>
                 </td>
-
-                <td>
-                  <div class="stock">
-                    <span class="stock-num">{{ item.stockActual }}</span>
-                    <div class="stock-bar">
-                      <span [style.width.%]="item.stockMinimo > 0 ? (item.stockActual / item.stockMinimo) * 100 : 0"></span>
-                    </div>
-                  </div>
-                </td>
-
-                <td class="center muted">{{ item.stockMinimo }}</td>
-
                 <td class="center">
-                  <strong>{{ item.promedioDiario }}</strong> <small class="muted">u/día</small>
+                  <span class="stock-chip">{{ item.stockActual }}</span>
                 </td>
-
+                <td class="center muted">{{ item.stockMinimo }}</td>
+                <td class="center">{{ item.ventas90Dias }}</td>
+                <td>
+                  <span class="sugerido">{{ item.proveedorSugerido || 'Sin historial' }}</span>
+                </td>
+                <td class="center"><strong>{{ item.cantidadSugerida }}</strong></td>
                 <td class="center">
                   <input type="number" min="0" step="1" class="qty"
-                         [(ngModel)]="item.cantidadSugerida"
-                         (ngModelChange)="onCantidadChange(item)">
+                         [class.invalid]="item.cantidadEditada < 0"
+                         [disabled]="!esEditable(item) || guardandoId === item.id"
+                         [(ngModel)]="item.cantidadEditada"
+                         (change)="onCantidadChange(item)">
+                  <span *ngIf="guardandoId === item.id" class="guardando">Guardando…</span>
                 </td>
-
                 <td>
-                  <div class="select-wrap">
-                    <i class="bi bi-truck"></i>
-                    <select class="select"
-                            [class.invalid]="item.proveedorId == null && item.cantidadSugerida > 0"
-                            [(ngModel)]="item.proveedorId"
-                            (ngModelChange)="onProveedorChange(item)">
-                      <option [ngValue]="null" disabled>Seleccionar proveedor…</option>
-                      <option *ngFor="let o of item.opciones" [ngValue]="o.id">
-                        {{ o.razonSocial }}{{ o.conHistorial ? '' : ' (sin historial)' }}
-                      </option>
-                    </select>
-                  </div>
+                  <select class="select"
+                          [class.invalid]="item.cantidadEditada > 0 && item.proveedorId == null"
+                          [disabled]="!esEditable(item) || guardandoId === item.id"
+                          [(ngModel)]="item.proveedorId"
+                          (change)="onProveedorChange(item)">
+                    <option [ngValue]="null">Seleccionar…</option>
+                    <option *ngFor="let opcion of item.opciones" [ngValue]="opcion.id">
+                      {{ opcion.razonSocial }}{{ opcion.conHistorial ? '' : ' (sin historial)' }}
+                    </option>
+                  </select>
+                  <small *ngIf="item.cantidadEditada > 0 && item.proveedorId == null" class="error-text">
+                    Elige un proveedor para continuar.
+                  </small>
                 </td>
-
-                <td class="right">S/ {{ item.precioEstimado | number:'1.2-2' }}</td>
                 <td class="right subtotal">S/ {{ subtotal(item) | number:'1.2-2' }}</td>
+                <td class="center">
+                  <span class="badge-estado" [ngClass]="claseEstado(item.estado)">
+                    {{ etiquetaEstado(item.estado) }}
+                  </span>
+                </td>
+                <td class="center">
+                  <button type="button" class="btn-descartar"
+                          *ngIf="esEditable(item)"
+                          (click)="descartarFila(item)"
+                          title="Descartar sugerencia">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                  <span *ngIf="!esEditable(item)" class="muted">—</span>
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div class="total-bar">
-          <span>Total estimado de compra</span>
-          <strong>S/ {{ totalEstimado | number:'1.2-2' }}</strong>
-        </div>
+        <footer class="table-footer">
+          <div class="page-info">
+            {{ (pagina?.pagina ?? 0) + 1 }} / {{ pagina?.totalPaginas || 1 }}
+            · {{ pagina?.totalRegistros ?? 0 }} sugerencia(s)
+          </div>
+          <div class="pager">
+            <button type="button" (click)="irPagina(filtros.pagina - 1)" [disabled]="filtros.pagina === 0">
+              <i class="bi bi-chevron-left"></i>
+            </button>
+            <button type="button" *ngFor="let p of paginas()"
+                    [class.actual]="p === filtros.pagina" (click)="irPagina(p)">
+              {{ p + 1 }}
+            </button>
+            <button type="button" (click)="irPagina(filtros.pagina + 1)"
+                    [disabled]="pagina == null || filtros.pagina >= pagina.totalPaginas - 1">
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          </div>
+          <select class="filtro tamano" [ngModel]="filtros.tamano" (ngModelChange)="cambiarTamano($event)">
+            <option [ngValue]="10">10 por página</option>
+            <option [ngValue]="20">20 por página</option>
+            <option [ngValue]="50">50 por página</option>
+          </select>
+        </footer>
       </ng-container>
-    </section>
+    </ng-container>
+  </section>
 
-    
-    <!-- ===== Información ===== -->
-    <aside class="note">
-      <i class="bi bi-info-circle-fill"></i>
-      <div>
-        <h4>¿Cómo se calcula esto?</h4>
-        <p>
-          Se listan los productos que están en el stock mínimo o por debajo. El sistema estima cuánto se vende por día
-          (últimos 90 días), cubre el tiempo de entrega y los días de cobertura con un margen de seguridad, y suma la
-          demanda insatisfecha. Puedes editar la <b>cantidad</b> y el <b>proveedor</b> de cada producto; al convertir,
-          se crea una orden en borrador por cada proveedor.
-        </p>
-      </div>
-    </aside>
-
-  </ng-container>
+  <aside class="note">
+    <i class="bi bi-info-circle-fill"></i>
+    <div>
+      <strong>Cómo se calcula</strong>
+      <p>
+        Demanda diaria de los últimos 90 días × (entrega del proveedor + margen de seguridad),
+        más demanda insatisfecha, menos stock actual y unidades ya pedidas en órdenes abiertas.
+        Edita cantidad o proveedor en la fila y usa “Aprobar y generar orden” en un solo flujo.
+      </p>
+    </div>
+  </aside>
 </div>

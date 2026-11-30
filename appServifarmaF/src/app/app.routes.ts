@@ -3,7 +3,6 @@ import { LayoutComponent } from './core/layout/layout';
 import { LoginComponent } from './features/auth/login/login';
 import { DashboardComponent } from './features/dashboard/dashboard/dashboard';
 import { AuthGuard } from './core/auth-guard';
-import { ReposicionComponent } from './features/compras/reposicion/reposicion';
 
 export const routes: Routes = [
   // ================================================================
@@ -40,12 +39,9 @@ export const routes: Routes = [
         loadComponent: () => import('./features/compras/gestion-compras/gestion-compras')
           .then(m => m.GestionComprasComponent),
         children: [
-          { path: '', redirectTo: 'resumen', pathMatch: 'full' },
-          {
-            path: 'resumen',
-            loadComponent: () => import('./features/compras/resumen-compras/resumen-compras')
-              .then(m => m.ResumenComprasComponent)
-          },
+          { path: '', redirectTo: 'reposicion', pathMatch: 'full' },
+          { path: 'resumen', redirectTo: 'reposicion', pathMatch: 'full' },
+
           {
             path: 'reposicion',
             loadComponent: () => import('./features/compras/reposicion/reposicion')

@@ -660,3 +660,65 @@ SET @sql = IF(@i = 0,
     'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+CREATE TABLE IF NOT EXISTS sugerencias_reposicion (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  producto_id INT NOT NULL,
+  fecha DATE NOT NULL,
+  cantidad_sugerida INT NOT NULL,
+  cantidad_editada INT NOT NULL,
+  proveedor_sugerido_id INT NULL,
+  proveedor_id INT NULL,
+  estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+  stock_actual INT NOT NULL,
+  stock_minimo INT NOT NULL,
+  ventas_90_dias BIGINT NOT NULL,
+  promedio_diario DOUBLE NOT NULL,
+  precio_estimado DECIMAL(10,2) NULL,
+  creado_en DATETIME NOT NULL,
+  actualizado_en DATETIME NOT NULL,
+  usuario_edicion_id INT NULL,
+  fecha_edicion DATETIME NULL,
+  usuario_aprobacion_id INT NULL,
+  fecha_aprobacion DATETIME NULL,
+  CONSTRAINT uk_sugerencia_reposicion_fecha_producto UNIQUE (fecha, producto_id),
+  CONSTRAINT fk_sr_producto FOREIGN KEY (producto_id) REFERENCES productos(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sr_proveedor_sugerido FOREIGN KEY (proveedor_sugerido_id) REFERENCES proveedores(id) ON DELETE SET NULL,
+  CONSTRAINT fk_sr_proveedor FOREIGN KEY (proveedor_id) REFERENCES proveedores(id) ON DELETE SET NULL,
+  CONSTRAINT fk_sr_usuario_edicion FOREIGN KEY (usuario_edicion_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+  CONSTRAINT fk_sr_usuario_aprobacion FOREIGN KEY (usuario_aprobacion_id) REFERENCES usuarios(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'dias_periodo_demanda_reposicion', '90', 'Dias considerados para la demanda diaria de reposicion sugerida (RF18)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'dias_periodo_demanda_reposicion');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'dias_entrega_proveedor', '7', 'Dias de entrega del proveedor usados en reposicion sugerida (RF18)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'dias_entrega_proveedor');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'margen_seguridad_reposicion', '7', 'Dias de margen de seguridad usados en reposicion sugerida (RF18)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'margen_seguridad_reposicion');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'hora_generacion_reposicion', '06:00', 'Hora de generacion diaria de reposicion sugerida en America/Lima (RF18)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'hora_generacion_reposicion');
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sugerencias_reposicion'
+            AND INDEX_NAME = 'idx_sr_estado');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_sr_estado ON sugerencias_reposicion(estado)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sugerencias_reposicion'
+            AND INDEX_NAME = 'idx_sr_proveedor_estado');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_sr_proveedor_estado ON sugerencias_reposicion(proveedor_id, estado)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sugerencias_reposicion'
+            AND INDEX_NAME = 'idx_sr_producto_fecha');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_sr_producto_fecha ON sugerencias_reposicion(producto_id, fecha)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+

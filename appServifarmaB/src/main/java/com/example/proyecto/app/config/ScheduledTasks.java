@@ -4,6 +4,8 @@ import com.example.proyecto.app.service.InventarioService;
 import com.example.proyecto.app.service.ReposicionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,18 +49,32 @@ public class ScheduledTasks {
      * 
      * Requisito: RF18 - Generación de pedidos de reposición sugeridos.
      */
-    @Scheduled(cron = "0 0 6 * * ?")
+    @Scheduled(cron = "0 0 6 * * ?", zone = "America/Lima")
     public void generarReposicionSugerida() {
+        ejecutarGeneracion("programada");
+    }
+
+    @Scheduled(cron = "0 * * * * ?", zone = "America/Lima")
+    public void generarReposicionSugeridaConfigurada() {
+        ejecutarGeneracion("configurada");
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void generarReposicionAlArrancar() {
         try {
-            log.info("Iniciando tarea programada: Generación de pedidos de reposición sugeridos (RF18)");
-
-            // Calcula la lista y registra fecha/cantidad de la última generación
-            // (se consulta en GET /api/reposicion/resumen).
-            reposicionService.ejecutarGeneracionDiaria();
-
-            log.info("Tarea completada: reposición sugerida generada");
+            reposicionService.ejecutarGeneracionAlArrancar();
         } catch (Exception e) {
-            log.error("Error al ejecutar tarea de generación de reposición sugerida", e);
+            log.error("Error al generar la reposición sugerida al arrancar", e);
+        }
+    }
+
+    private void ejecutarGeneracion(String origen) {
+        try {
+            log.info("Iniciando generación de reposición sugerida ({})", origen);
+            reposicionService.ejecutarGeneracionDiaria();
+            log.info("Generación de reposición sugerida ({}) finalizada", origen);
+        } catch (Exception e) {
+            log.error("Error al ejecutar la generación de reposición sugerida ({})", origen, e);
         }
     }
 

@@ -96,7 +96,12 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
        @Query("SELECT COALESCE(SUM(dv.cantidad), 0) FROM DetalleVenta dv " +
                      "WHERE dv.lote.producto.id = :productoId " +
                      "AND dv.venta.fecha >= :desde AND dv.venta.estado = 'completada'")
-       Long sumVentasDesde(@Param("productoId") Integer productoId,
-                     @Param("desde") LocalDateTime desde);
+        Long sumVentasDesde(@Param("productoId") Integer productoId,
+                      @Param("desde") LocalDateTime desde);
+
+        @Query("SELECT dv.lote.producto.id, COALESCE(SUM(dv.cantidad), 0) FROM DetalleVenta dv " +
+                      "WHERE dv.venta.fecha >= :desde AND dv.venta.estado = 'completada' " +
+                      "GROUP BY dv.lote.producto.id")
+        List<Object[]> sumVentasAgrupadasDesde(@Param("desde") LocalDateTime desde);
 
 }

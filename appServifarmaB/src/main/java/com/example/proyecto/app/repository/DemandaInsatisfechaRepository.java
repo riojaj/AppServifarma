@@ -3,6 +3,8 @@ package com.example.proyecto.app.repository;
 
 import com.example.proyecto.app.entity.DemandaInsatisfecha;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -35,5 +37,9 @@ public interface DemandaInsatisfechaRepository extends JpaRepository<DemandaInsa
      * Cuenta el número de demandas insatisfechas en un rango de fechas (para estadísticas de ventas perdidas).
      */
     long countByFechaBetween(LocalDateTime inicio, LocalDateTime fin);
-    
+
+    @Query("SELECT d.productoSolicitado, COUNT(d) FROM DemandaInsatisfecha d "
+            + "WHERE d.fecha >= :desde GROUP BY d.productoSolicitado")
+    List<Object[]> contarDemandaAgrupadaDesde(@Param("desde") LocalDateTime desde);
+
 }
