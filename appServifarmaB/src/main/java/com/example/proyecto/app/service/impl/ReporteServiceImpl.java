@@ -1,11 +1,18 @@
 package com.example.proyecto.app.service.impl;
 
+import com.example.proyecto.app.dto.projection.ItemRotacionProjection;
+import com.example.proyecto.app.dto.projection.ProductoMargenProjection;
+import com.example.proyecto.app.dto.projection.ResumenRotacionProjection;
+import com.example.proyecto.app.dto.projection.ValorPeriodoProjection;
 import com.example.proyecto.app.dto.response.EstadisticasVentasResponse;
 import com.example.proyecto.app.dto.response.ReporteDigemitResponse;
 import com.example.proyecto.app.dto.response.ReporteRentabilidadResponse;
+import com.example.proyecto.app.dto.response.ReporteRotacionPermanenciaResponse;
 import com.example.proyecto.app.entity.*;
+import com.example.proyecto.app.exception.BusinessException;
 import com.example.proyecto.app.repository.*;
 import com.example.proyecto.app.service.ReporteService;
+import com.example.proyecto.app.util.UmbralesRotacionProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,6 +22,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 
@@ -30,7 +40,8 @@ public class ReporteServiceImpl implements ReporteService {
     private final LoteRepository loteRepository;
     private final ProductoRepository productoRepository;
     private final MovimientoStockRepository movimientoStockRepository;
-    
+    private final UmbralesRotacionProvider umbralesRotacionProvider;
+
 
     // ==============================
     // REPORTE DIGEMIT (RF5, RF26)
@@ -40,10 +51,9 @@ public class ReporteServiceImpl implements ReporteService {
     public ReporteDigemitResponse generarReporteDigemit(String mes) {
         log.info("Generando reporte DIGEMIT para el mes: {}", mes);
 
-        // Parsear el mes (formato: YYYY-MM)
-        String[] parts = mes.split("-");
-        int year = Integer.parseInt(parts[0]);
-        int month = Integer.parseInt(parts[1]);
+        YearMonth yearMonth = parsearMes(mes);
+        int year = yearMonth.getYear();
+        int month = yearMonth.getMonthValue();
 
         // Obtener todas las ventas del mes (para filtrar productos que tuvieron movimiento)
         // O mejor: Obtener todos los productos y sus lotes activos/vencidos para el mes.
@@ -81,6 +91,17 @@ public class ReporteServiceImpl implements ReporteService {
                 .fechaGeneracion(LocalDate.now())
                 .items(items)
                 .build();
+    }
+
+    private YearMonth parsearMes(String mes) {
+        if (mes == null || !mes.matches("\\d{4}-\\d{2}")) {
+            throw new BusinessException("El mes debe tener el formato YYYY-MM.");
+        }
+        try {
+            return YearMonth.parse(mes);
+        } catch (Exception ex) {
+            throw new BusinessException("El mes indicado no es válido.");
+        }
     }
 
     // ==============================
@@ -125,6 +146,145 @@ public class ReporteServiceImpl implements ReporteService {
                 .margenNeto(margenNeto)
                 .categorias(categorias)
                 .build();
+    }
+
+    @Override
+    public ReporteRentabilidadResponse generarReporteRentabilidadDetallado(LocalDate fechaInicio, LocalDate fechaFin) {
+        validarFechasRentabilidad(fechaInicio, fechaFin);
+        ReporteRentabilidadResponse reporte = generarReporteRentabilidad(fechaInicio, fechaFin);
+        completarVariaciones(reporte, fechaInicio, fechaFin);
+        String granularidad = determinarGranularidad(fechaInicio, fechaFin);
+        reporte.setGranularidadSerie(granularidad);
+        reporte.setSerieTemporal(construirSerieTemporal(fechaInicio, fechaFin, granularidad));
+        LocalDateTime inicioDateTime = fechaInicio.atStartOfDay();
+        LocalDateTime finDateTime = fechaFin.atTime(23, 59, 59);
+        reporte.setProductosMayorMargen(mapearProductosMargen(
+                detalleVentaRepository.findProductosMayorMargen(inicioDateTime, finDateTime, 5)));
+        reporte.setProductosMenorMargen(mapearProductosMargen(
+                detalleVentaRepository.findProductosMenorMargen(inicioDateTime, finDateTime, 5)));
+        return reporte;
+    }
+
+    private void validarFechasRentabilidad(LocalDate fechaInicio, LocalDate fechaFin) {
+        if (fechaInicio == null || fechaFin == null) {
+            throw new BusinessException("Las fechas del reporte son obligatorias");
+        }
+        if (fechaInicio.isAfter(fechaFin)) {
+            throw new BusinessException("La fecha de inicio no puede ser posterior a la fecha de fin");
+        }
+    }
+
+    private void completarVariaciones(ReporteRentabilidadResponse reporte, LocalDate fechaInicio, LocalDate fechaFin) {
+        long diasPeriodo = ChronoUnit.DAYS.between(fechaInicio, fechaFin) + 1;
+        LocalDate inicioAnterior = fechaInicio.minusDays(diasPeriodo);
+        LocalDate finAnterior = fechaInicio.minusDays(1);
+        LocalDateTime inicioAnteriorDateTime = inicioAnterior.atStartOfDay();
+        LocalDateTime finAnteriorDateTime = finAnterior.atTime(23, 59, 59);
+
+        BigDecimal ingresosAnterior = ventaRepository.sumTotalByFechaBetweenAndEstado(
+                inicioAnteriorDateTime, finAnteriorDateTime, Venta.EstadoVenta.completada);
+        BigDecimal costosAnterior = detalleVentaRepository.sumCostoCompraByFechaBetween(
+                inicioAnteriorDateTime, finAnteriorDateTime);
+        BigDecimal mermasAnterior = calcularMermas(inicioAnterior, finAnterior);
+        BigDecimal margenBrutoAnterior = ingresosAnterior.subtract(costosAnterior);
+        BigDecimal margenNetoAnterior = margenBrutoAnterior.subtract(mermasAnterior);
+
+        reporte.setVariacionIngresos(calcularVariacion(reporte.getIngresosTotales(), ingresosAnterior));
+        reporte.setVariacionCostos(calcularVariacion(reporte.getCostoVentas(), costosAnterior));
+        reporte.setVariacionMermas(calcularVariacion(reporte.getMermas(), mermasAnterior));
+        reporte.setVariacionMargenBruto(calcularVariacion(reporte.getMargenBruto(), margenBrutoAnterior));
+        reporte.setVariacionMargenNeto(calcularVariacion(reporte.getMargenNeto(), margenNetoAnterior));
+    }
+
+    private BigDecimal calcularVariacion(BigDecimal actual, BigDecimal anterior) {
+        if (anterior == null || anterior.compareTo(BigDecimal.ZERO) == 0) {
+            return null;
+        }
+        BigDecimal valorActual = actual == null ? BigDecimal.ZERO : actual;
+        return valorActual.subtract(anterior)
+                .divide(anterior, 4, RoundingMode.HALF_UP)
+                .multiply(BigDecimal.valueOf(100));
+    }
+
+    private String determinarGranularidad(LocalDate fechaInicio, LocalDate fechaFin) {
+        long dias = ChronoUnit.DAYS.between(fechaInicio, fechaFin) + 1;
+        return dias > 92 ? "mes" : "dia";
+    }
+
+    private List<ReporteRentabilidadResponse.SerieTemporal> construirSerieTemporal(
+            LocalDate fechaInicio, LocalDate fechaFin, String granularidad) {
+        Map<String, ReporteRentabilidadResponse.SerieTemporal> series = new LinkedHashMap<>();
+        boolean porMes = "mes".equals(granularidad);
+        DateTimeFormatter formatoMes = DateTimeFormatter.ofPattern("yyyy-MM");
+        LocalDate cursor = porMes ? fechaInicio.withDayOfMonth(1) : fechaInicio;
+        while (!cursor.isAfter(fechaFin)) {
+            String periodo = porMes ? cursor.format(formatoMes) : cursor.toString();
+            series.put(periodo, ReporteRentabilidadResponse.SerieTemporal.builder()
+                    .periodo(periodo)
+                    .ingresos(BigDecimal.ZERO)
+                    .costos(BigDecimal.ZERO)
+                    .build());
+            cursor = porMes ? cursor.withDayOfMonth(1).plusMonths(1) : cursor.plusDays(1);
+        }
+
+        LocalDateTime inicioDateTime = fechaInicio.atStartOfDay();
+        LocalDateTime finDateTime = fechaFin.atTime(23, 59, 59);
+        List<ValorPeriodoProjection> ingresos = porMes
+                ? ventaRepository.findIngresosRentabilidadPorMes(inicioDateTime, finDateTime)
+                : ventaRepository.findIngresosRentabilidadPorDia(inicioDateTime, finDateTime);
+        List<ValorPeriodoProjection> costos = porMes
+                ? detalleVentaRepository.findCostosRentabilidadPorMes(inicioDateTime, finDateTime)
+                : detalleVentaRepository.findCostosRentabilidadPorDia(inicioDateTime, finDateTime);
+
+        aplicarSerie(series, ingresos, true, porMes);
+        aplicarSerie(series, costos, false, porMes);
+        return new ArrayList<>(series.values());
+    }
+
+    private void aplicarSerie(Map<String, ReporteRentabilidadResponse.SerieTemporal> series,
+                              List<ValorPeriodoProjection> filas, boolean ingresos, boolean porMes) {
+        DateTimeFormatter formatoMes = DateTimeFormatter.ofPattern("yyyy-MM");
+        for (ValorPeriodoProjection fila : filas) {
+            String periodo = clavePeriodo(fila.getPeriodo(), porMes, formatoMes);
+            ReporteRentabilidadResponse.SerieTemporal serie = series.get(periodo);
+            if (serie == null) {
+                continue;
+            }
+            BigDecimal total = fila.getTotal() == null ? BigDecimal.ZERO : fila.getTotal();
+            if (ingresos) {
+                serie.setIngresos(total);
+            } else {
+                serie.setCostos(total);
+            }
+        }
+    }
+
+    private String clavePeriodo(Object valor, boolean porMes, DateTimeFormatter formatoMes) {
+        Object fecha = valor;
+        if (fecha instanceof java.sql.Date sqlDate) {
+            fecha = sqlDate.toLocalDate();
+        }
+        if (fecha instanceof LocalDate localDate && porMes) {
+            return localDate.format(formatoMes);
+        }
+        return String.valueOf(fecha);
+    }
+
+    private List<ReporteRentabilidadResponse.ProductoMargen> mapearProductosMargen(
+            List<ProductoMargenProjection> filas) {
+        List<ReporteRentabilidadResponse.ProductoMargen> productos = new ArrayList<>();
+        for (ProductoMargenProjection fila : filas) {
+            productos.add(ReporteRentabilidadResponse.ProductoMargen.builder()
+                    .productoId(fila.getProductoId())
+                    .productoNombre(fila.getProductoNombre())
+                    .categoriaNombre(fila.getCategoriaNombre())
+                    .ingresos(fila.getIngresos() == null ? BigDecimal.ZERO : fila.getIngresos())
+                    .costos(fila.getCostos() == null ? BigDecimal.ZERO : fila.getCostos())
+                    .margen(fila.getMargen() == null ? BigDecimal.ZERO : fila.getMargen())
+                    .unidadesVendidas(fila.getUnidadesVendidas() == null ? 0L : fila.getUnidadesVendidas())
+                    .build());
+        }
+        return productos;
     }
 
     /**
@@ -330,6 +490,211 @@ public class ReporteServiceImpl implements ReporteService {
 
         return resultados;
     }
+
+    // ==============================
+    // REPORTE DE ROTACIÓN Y PERMANENCIA (RF15)
+    // ==============================
+
+    @Override
+    @Transactional
+    public ReporteRotacionPermanenciaResponse generarReporteRotacionPermanencia(LocalDate fechaInicio,
+                                                                                  LocalDate fechaFin,
+                                                                                  Integer categoriaId) {
+        return generarReporte(fechaInicio, fechaFin, categoriaId, 0, 0, null, false);
+    }
+
+    @Override
+    @Transactional
+    public ReporteRotacionPermanenciaResponse generarReporteRotacionPermanenciaPaginado(
+            LocalDate fechaInicio, LocalDate fechaFin, Integer categoriaId, int page, int size, String orden) {
+        validarPaginacion(page, size);
+        return generarReporte(fechaInicio, fechaFin, categoriaId, page, size, orden, true);
+    }
+
+    private ReporteRotacionPermanenciaResponse generarReporte(LocalDate fechaInicio, LocalDate fechaFin,
+                                                               Integer categoriaId, int page, int size,
+                                                               String orden, boolean paginado) {
+        validarFechas(fechaInicio, fechaFin);
+        log.info("Generando reporte de rotación y permanencia desde {} hasta {}, categoría {}, página {}",
+                fechaInicio, fechaFin, categoriaId, paginado ? page : "completa");
+
+        int diasSinVentasBaja = umbralesRotacionProvider.obtenerDiasSinVentasBaja();
+        BigDecimal corteAlta = umbralesRotacionProvider.obtenerCorteRotacionAlta();
+        BigDecimal corteMedia = umbralesRotacionProvider.obtenerCorteRotacionMedia();
+
+        LocalDate hoy = LocalDate.now();
+        LocalDateTime inicio = fechaInicio.atStartOfDay();
+        LocalDateTime fin = fechaFin.atTime(23, 59, 59);
+        LocalDateTime fechaCorteBaja = hoy.minusDays(diasSinVentasBaja).atStartOfDay();
+        LocalDateTime fechaMinimaConsulta = inicio.isBefore(fechaCorteBaja) ? inicio : fechaCorteBaja;
+        long diasPeriodo = Math.max(1L, ChronoUnit.DAYS.between(fechaInicio, fechaFin) + 1);
+        OrdenReporte ordenReporte = paginado ? parsearOrden(orden) : new OrdenReporte("productoNombre", true);
+
+        ReporteRotacionPermanenciaResponse.ResumenRotacion resumen = construirResumen(
+                detalleVentaRepository.findResumenRotacion(inicio, fin, fechaMinimaConsulta, fechaCorteBaja,
+                        hoy, diasPeriodo, corteAlta, corteMedia, categoriaId));
+
+        int tamanoPagina = paginado
+                ? size
+                : Math.max(1, (int) Math.max(resumen.getTotalProductos(), resumen.getTotalLotes()));
+        int pagina = paginado ? page : 0;
+        int offset = pagina * tamanoPagina;
+
+        List<ItemRotacionProjection> productos = detalleVentaRepository.findPaginaProductos(
+                inicio, fin, fechaMinimaConsulta, fechaCorteBaja, hoy, diasPeriodo, corteAlta, corteMedia,
+                categoriaId, ordenReporte.campo(), ordenReporte.ascendente() ? 1 : 0, tamanoPagina, offset);
+        List<ItemRotacionProjection> lotes = detalleVentaRepository.findPaginaLotes(
+                inicio, fin, fechaMinimaConsulta, fechaCorteBaja, hoy, diasPeriodo, corteAlta, corteMedia,
+                categoriaId, ordenReporte.campo(), ordenReporte.ascendente() ? 1 : 0, tamanoPagina, offset);
+
+        return ReporteRotacionPermanenciaResponse.builder()
+                .fechaInicio(fechaInicio)
+                .fechaFin(fechaFin)
+                .fechaGeneracion(hoy)
+                .categoriaId(categoriaId)
+                .diasSinVentasBaja(diasSinVentasBaja)
+                .corteRotacionAltaUnidadesDia(corteAlta)
+                .corteRotacionMediaUnidadesDia(corteMedia)
+                .totalProductos((int) resumen.getTotalProductos())
+                .totalLotes((int) resumen.getTotalLotes())
+                .productos(productos.stream().map(this::mapearItem).toList())
+                .lotes(lotes.stream().map(this::mapearItem).toList())
+                .pagina(pagina)
+                .tamanoPagina(tamanoPagina)
+                .totalPaginasProductos(calcularTotalPaginas(resumen.getTotalProductos(), tamanoPagina))
+                .totalPaginasLotes(calcularTotalPaginas(resumen.getTotalLotes(), tamanoPagina))
+                .resumen(resumen)
+                .build();
+    }
+
+    private void validarFechas(LocalDate fechaInicio, LocalDate fechaFin) {
+        if (fechaInicio == null || fechaFin == null) {
+            throw new IllegalArgumentException("Las fechas del reporte son obligatorias");
+        }
+        if (fechaInicio.isAfter(fechaFin)) {
+            throw new IllegalArgumentException("La fecha de inicio no puede ser posterior a la fecha de fin");
+        }
+    }
+
+    private void validarPaginacion(int page, int size) {
+        if (page < 0 || size < 1 || size > 200) {
+            throw new IllegalArgumentException("La paginación debe usar page >= 0 y 1 <= size <= 200");
+        }
+        if (page > Integer.MAX_VALUE / size) {
+            throw new IllegalArgumentException("El desplazamiento solicitado es demasiado grande");
+        }
+    }
+
+    private OrdenReporte parsearOrden(String orden) {
+        if (orden == null || orden.isBlank()) {
+            return new OrdenReporte("productoNombre", true);
+        }
+        String[] partes = orden.split(",", 2);
+        String campo = partes[0].trim();
+        Set<String> camposPermitidos = Set.of("productoNombre", "lote", "categoriaNombre", "unidadesVendidas",
+                "unidadesPorDia", "diasAlmacenado", "diasSinVentas", "rotacion", "fechaIngreso");
+        if (!camposPermitidos.contains(campo)) {
+            throw new IllegalArgumentException("Campo de orden no soportado: " + campo);
+        }
+        boolean ascendente = partes.length == 1 || !"desc".equalsIgnoreCase(partes[1].trim());
+        return new OrdenReporte(campo, ascendente);
+    }
+
+    private ReporteRotacionPermanenciaResponse.ResumenRotacion construirResumen(
+            List<ResumenRotacionProjection> filas) {
+        ReporteRotacionPermanenciaResponse.ResumenRotacion resumen =
+                ReporteRotacionPermanenciaResponse.ResumenRotacion.builder().build();
+        for (ResumenRotacionProjection fila : filas) {
+            long cantidad = fila.getCantidad() == null ? 0L : fila.getCantidad();
+            long unidades = fila.getUnidadesVendidas() == null ? 0L : fila.getUnidadesVendidas();
+            boolean esProducto = "productos".equals(fila.getTipo());
+            if (esProducto) {
+                resumen.setTotalProductos(resumen.getTotalProductos() + cantidad);
+                resumen.setUnidadesVendidasProductos(resumen.getUnidadesVendidasProductos() + unidades);
+            } else {
+                resumen.setTotalLotes(resumen.getTotalLotes() + cantidad);
+                resumen.setUnidadesVendidasLotes(resumen.getUnidadesVendidasLotes() + unidades);
+            }
+            acumularClasificacion(resumen, esProducto, fila.getRotacion(), cantidad);
+        }
+        return resumen;
+    }
+
+    private void acumularClasificacion(ReporteRotacionPermanenciaResponse.ResumenRotacion resumen,
+                                       boolean esProducto, String rotacion, long cantidad) {
+        if ("Alta".equals(rotacion)) {
+            if (esProducto) {
+                resumen.setProductosAlta(resumen.getProductosAlta() + cantidad);
+            } else {
+                resumen.setLotesAlta(resumen.getLotesAlta() + cantidad);
+            }
+        } else if ("Media".equals(rotacion)) {
+            if (esProducto) {
+                resumen.setProductosMedia(resumen.getProductosMedia() + cantidad);
+            } else {
+                resumen.setLotesMedia(resumen.getLotesMedia() + cantidad);
+            }
+        } else {
+            if (esProducto) {
+                resumen.setProductosBaja(resumen.getProductosBaja() + cantidad);
+            } else {
+                resumen.setLotesBaja(resumen.getLotesBaja() + cantidad);
+            }
+        }
+    }
+
+    private int calcularTotalPaginas(long total, int size) {
+        return (int) Math.ceil((double) total / size);
+    }
+
+    private ReporteRotacionPermanenciaResponse.ItemRotacion mapearItem(ItemRotacionProjection fila) {
+        return ReporteRotacionPermanenciaResponse.ItemRotacion.builder()
+                .productoId(fila.getProductoId())
+                .productoNombre(fila.getProductoNombre())
+                .codigoBarras(fila.getCodigoBarras())
+                .loteId(fila.getLoteId())
+                .lote(fila.getLote())
+                .categoriaId(fila.getCategoriaId())
+                .categoriaNombre(fila.getCategoriaNombre())
+                .fechaIngreso(toLocalDate(fila.getFechaIngreso()))
+                .diasAlmacenado(fila.getDiasAlmacenado() == null ? 0 : fila.getDiasAlmacenado())
+                .unidadesVendidas(fila.getUnidadesVendidas() == null ? 0L : fila.getUnidadesVendidas())
+                .unidadesPorDia(fila.getUnidadesPorDia() == null ? BigDecimal.ZERO : fila.getUnidadesPorDia())
+                .ultimaVenta(toLocalDateTime(fila.getUltimaVenta()))
+                .diasSinVentas(fila.getDiasSinVentas() == null ? null : fila.getDiasSinVentas().longValue())
+                .rotacion(fila.getRotacion())
+                .build();
+    }
+
+    private LocalDate toLocalDate(Object valor) {
+        if (valor == null) {
+            return null;
+        }
+        if (valor instanceof LocalDate fecha) {
+            return fecha;
+        }
+        if (valor instanceof java.sql.Date fecha) {
+            return fecha.toLocalDate();
+        }
+        return LocalDate.parse(valor.toString().substring(0, 10));
+    }
+
+    private LocalDateTime toLocalDateTime(Object valor) {
+        if (valor == null) {
+            return null;
+        }
+        if (valor instanceof LocalDateTime fechaHora) {
+            return fechaHora;
+        }
+        if (valor instanceof java.sql.Timestamp fechaHora) {
+            return fechaHora.toLocalDateTime();
+        }
+        return LocalDateTime.parse(valor.toString().replace(' ', 'T'));
+    }
+
+    private record OrdenReporte(String campo, boolean ascendente) {
+    }
+
 
     // ==============================
     // MÉTODOS AUXILIARES (Conversión de datos)

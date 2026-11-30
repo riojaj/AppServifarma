@@ -585,3 +585,78 @@ SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
             AND COLUMN_NAME = 'proveedor_id' AND IS_NULLABLE = 'NO');
 SET @sql = IF(@c > 0, 'ALTER TABLE lotes MODIFY COLUMN proveedor_id INT NULL', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ============================================================
+-- RF15: REPORTE DE ROTACION Y PERMANENCIA DE PRODUCTOS
+-- Script idempotente para BD ya creadas. No elimina indices existentes.
+-- ============================================================
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'rf15_dias_sin_ventas_baja', '90', 'Dias sin ventas para clasificar la rotacion como Baja (RF15)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'rf15_dias_sin_ventas_baja');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'rf15_corte_rotacion_alta_unidades_dia', '5', 'Unidades vendidas por dia para rotacion Alta (RF15)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'rf15_corte_rotacion_alta_unidades_dia');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'rf15_corte_rotacion_media_unidades_dia', '1', 'Unidades vendidas por dia para rotacion Media (RF15)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'rf15_corte_rotacion_media_unidades_dia');
+
+-- productos(categoria_id): filtro por categoria del reporte
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'productos' AND INDEX_NAME = 'idx_productos_categoria_id');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_productos_categoria_id ON productos(categoria_id)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ventas(fecha, estado): rango de fechas y solo ventas completadas
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ventas' AND INDEX_NAME = 'idx_ventas_fecha_estado');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_ventas_fecha_estado ON ventas(fecha, estado)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- detalle_ventas(venta_id, lote_id, cantidad): agregacion del reporte sin consultar la tabla
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ventas'
+            AND INDEX_NAME = 'idx_detalle_ventas_venta_lote_cantidad');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_detalle_ventas_venta_lote_cantidad ON detalle_ventas(venta_id, lote_id, cantidad)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- detalle_ventas(lote_id, venta_id, cantidad): acceso por lote desde la agregación RF15
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ventas'
+            AND INDEX_NAME = 'idx_detalle_ventas_lote_venta_cantidad');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_detalle_ventas_lote_venta_cantidad ON detalle_ventas(lote_id, venta_id, cantidad)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Estadísticas: rango de fechas, estado y total cubiertos por el resumen y las series
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ventas'
+            AND INDEX_NAME = 'idx_estadisticas_ventas_fecha_estado_total');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_estadisticas_ventas_fecha_estado_total ON ventas(fecha, estado, total)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Estadísticas: agrupación por vendedor dentro del rango de fechas
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ventas'
+            AND INDEX_NAME = 'idx_estadisticas_ventas_usuario_fecha_estado_total');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_estadisticas_ventas_usuario_fecha_estado_total ON ventas(usuario_id, fecha, estado, total)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Estadísticas: unidades e ingresos por producto/categoría sin leer la fila completa
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ventas'
+            AND INDEX_NAME = 'idx_estadisticas_detalle_venta_lote_cantidad_precio');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_estadisticas_detalle_venta_lote_cantidad_precio ON detalle_ventas(venta_id, lote_id, cantidad, precio_unitario_venta)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+

@@ -3,7 +3,9 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
+import { ReporteDigemit } from '../models/digemit.model';
 import { ReporteRentabilidad } from '../models/rentabilidad.model';
+import { ReporteRotacionPermanencia } from '../models/rotacion-permanencia.model';
 
 @Injectable({
   providedIn: 'root'
@@ -70,6 +72,13 @@ export class ReporteService {
     }).pipe(catchError(this.handleError));
   }
 
+  /** Obtiene los mismos datos del reporte DIGEMID usados por los archivos oficiales. */
+  obtenerDigemit(mes: string): Observable<ReporteDigemit> {
+    const params = new HttpParams().set('mes', mes);
+    return this.http.get<ReporteDigemit>(`${this.apiUrl}/digemit/json`, { params })
+      .pipe(catchError(this.handleError));
+  }
+
   // ============================================================
   // ESTADÍSTICAS DE VENTAS
   // ============================================================
@@ -106,6 +115,65 @@ export class ReporteService {
       .set('formato', formato);
     return this.http.get(`${this.apiUrl}/estadisticas/periodo`, {
       params: params,
+      responseType: 'blob'
+    }).pipe(catchError(this.handleError));
+  }
+
+  /** Exporta el análisis comparativo de estadísticas en PDF. */
+  exportarAnalisisEstadisticasPdf(inicio: string, fin: string): Observable<Blob> {
+    const params = new HttpParams()
+      .set('inicio', inicio)
+      .set('fin', fin);
+    return this.http.get(`${this.apiUrl}/estadisticas/analisis/pdf`, {
+      params,
+      responseType: 'blob'
+    }).pipe(catchError(this.handleError));
+  }
+
+  // ============================================================
+  // REPORTE DE ROTACIÓN Y PERMANENCIA (RF15)
+  // ============================================================
+
+  private paramsRotacion(inicio: string, fin: string, categoriaId?: number | null): HttpParams {
+    let params = new HttpParams()
+      .set('inicio', inicio)
+      .set('fin', fin);
+    if (categoriaId !== null && categoriaId !== undefined) {
+      params = params.set('categoriaId', categoriaId);
+    }
+    return params;
+  }
+
+  /** Obtiene una página del reporte de rotación y permanencia con su resumen agregado. */
+  obtenerRotacionPermanencia(
+    inicio: string,
+    fin: string,
+    categoriaId: number | null,
+    page: number,
+    size: number,
+    orden: string
+  ): Observable<ReporteRotacionPermanencia> {
+    const params = this.paramsRotacion(inicio, fin, categoriaId)
+      .set('page', page)
+      .set('size', size)
+      .set('orden', orden);
+    return this.http.get<ReporteRotacionPermanencia>(`${this.apiUrl}/rotacion-permanencia/json`, {
+      params
+    }).pipe(catchError(this.handleError));
+  }
+
+  /** Exporta el reporte de rotación y permanencia a PDF. */
+  exportarRotacionPermanenciaPdf(inicio: string, fin: string, categoriaId?: number | null): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/rotacion-permanencia/pdf`, {
+      params: this.paramsRotacion(inicio, fin, categoriaId),
+      responseType: 'blob'
+    }).pipe(catchError(this.handleError));
+  }
+
+  /** Exporta el reporte de rotación y permanencia a Excel. */
+  exportarRotacionPermanenciaExcel(inicio: string, fin: string, categoriaId?: number | null): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/rotacion-permanencia/excel`, {
+      params: this.paramsRotacion(inicio, fin, categoriaId),
       responseType: 'blob'
     }).pipe(catchError(this.handleError));
   }

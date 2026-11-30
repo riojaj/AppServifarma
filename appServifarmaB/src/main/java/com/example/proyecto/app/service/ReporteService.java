@@ -3,6 +3,7 @@ package com.example.proyecto.app.service;
 import com.example.proyecto.app.dto.response.EstadisticasVentasResponse;
 import com.example.proyecto.app.dto.response.ReporteDigemitResponse;
 import com.example.proyecto.app.dto.response.ReporteRentabilidadResponse;
+import com.example.proyecto.app.dto.response.ReporteRotacionPermanenciaResponse;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -38,6 +39,8 @@ public interface ReporteService {
      * @throws IllegalArgumentException Si las fechas son nulas o el rango es inválido.
      */
     ReporteRentabilidadResponse generarReporteRentabilidad(LocalDate fechaInicio, LocalDate fechaFin);
+
+    ReporteRentabilidadResponse generarReporteRentabilidadDetallado(LocalDate fechaInicio, LocalDate fechaFin);
 
     // ==============================
     // ESTADÍSTICAS DE VENTAS (RF13)
@@ -87,4 +90,33 @@ public interface ReporteService {
      * @return Lista de objetos con información de stock y vencimiento.
      */
     List<Object[]> generarReporteStockYVencimientos();
+
+    // ==============================
+    // REPORTE DE ROTACIÓN Y PERMANENCIA (RF15)
+    // ==============================
+
+    /**
+     * Genera el reporte de rotación y permanencia por producto y por lote.
+     *
+     * @param fechaInicio Fecha de inicio del periodo de ventas (inclusive).
+     * @param fechaFin Fecha de fin del periodo de ventas (inclusive).
+     * @param categoriaId Filtro opcional por categoría; null incluye todas.
+     * @return ReporteRotacionPermanenciaResponse con ambos desgloses y los umbrales aplicados.
+     */
+    ReporteRotacionPermanenciaResponse generarReporteRotacionPermanencia(LocalDate fechaInicio, LocalDate fechaFin,
+                                                                          Integer categoriaId);
+
+    /**
+     * Genera una página del reporte de rotación y permanencia con resumen agregado (RF15).
+     *
+     * @param fechaInicio Fecha de inicio del periodo de ventas (inclusive).
+     * @param fechaFin Fecha de fin del periodo de ventas (inclusive).
+     * @param categoriaId Filtro opcional por categoría; null incluye todas.
+     * @param page Número de página (base 0).
+     * @param size Cantidad de filas por página.
+     * @param orden Campo y dirección de orden, por ejemplo "unidadesVendidas,desc".
+     * @return ReporteRotacionPermanenciaResponse con la página solicitada y el resumen global.
+     */
+    ReporteRotacionPermanenciaResponse generarReporteRotacionPermanenciaPaginado(
+            LocalDate fechaInicio, LocalDate fechaFin, Integer categoriaId, int page, int size, String orden);
 }

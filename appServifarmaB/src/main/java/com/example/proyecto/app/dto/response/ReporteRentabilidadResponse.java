@@ -62,6 +62,43 @@ public class ReporteRentabilidadResponse {
      */
     private List<RentabilidadCategoria> categorias;
 
+    private BigDecimal variacionIngresos;
+    private BigDecimal variacionCostos;
+    private BigDecimal variacionMermas;
+    private BigDecimal variacionMargenBruto;
+    private BigDecimal variacionMargenNeto;
+
+    private String granularidadSerie;
+    private List<SerieTemporal> serieTemporal;
+    private List<ProductoMargen> productosMayorMargen;
+    private List<ProductoMargen> productosMenorMargen;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SerieTemporal {
+
+        private String periodo;
+        private BigDecimal ingresos;
+        private BigDecimal costos;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProductoMargen {
+
+        private Integer productoId;
+        private String productoNombre;
+        private String categoriaNombre;
+        private BigDecimal ingresos;
+        private BigDecimal costos;
+        private BigDecimal margen;
+        private long unidadesVendidas;
+    }
+
     /**
      * Rentabilidad desglosada por categoría de producto.
      */

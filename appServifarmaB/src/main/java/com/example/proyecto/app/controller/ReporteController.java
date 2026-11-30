@@ -1,12 +1,17 @@
 package com.example.proyecto.app.controller;
 
+import com.example.proyecto.app.dto.response.AnalisisEstadisticasResponse;
 import com.example.proyecto.app.dto.response.EstadisticasVentasResponse;
 import com.example.proyecto.app.dto.response.ReporteDigemitResponse;
 import com.example.proyecto.app.dto.response.ReporteRentabilidadResponse;
+import com.example.proyecto.app.dto.response.ReporteRotacionPermanenciaResponse;
+import com.example.proyecto.app.service.EstadisticaService;
+import com.example.proyecto.app.service.ParametroSistemaService;
 import com.example.proyecto.app.service.ReporteService;
 import com.example.proyecto.app.util.ReporteCsvGenerator;
 import com.example.proyecto.app.util.ReporteExcelGenerator;
 import com.example.proyecto.app.util.ReportePdfGenerator;
+import com.example.proyecto.app.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,10 +37,23 @@ import java.time.format.DateTimeFormatter;
 public class ReporteController {
 
     private final ReporteService reporteService;
+    private final EstadisticaService estadisticaService;
+    private final ParametroSistemaService parametroSistemaService;
+    private final SecurityUtils securityUtils;
 
     // ==============================
     // REPORTE DIGEMIT
     // ==============================
+
+    @GetMapping("/digemit/json")
+    @Operation(summary = "Obtiene el reporte mensual DIGEMIT en JSON",
+               description = "Devuelve los mismos datos usados por los archivos oficiales para la vista previa")
+    public ResponseEntity<ReporteDigemitResponse> obtenerReporteDigemitJson(
+            @Parameter(description = "Mes del reporte (formato: YYYY-MM)", example = "2025-06")
+            @RequestParam String mes) {
+        log.info("Solicitud de vista previa DIGEMIT para mes: {}", mes);
+        return ResponseEntity.ok(reporteService.generarReporteDigemit(mes));
+    }
 
     @GetMapping("/digemit")
     @Operation(summary = "Genera reporte mensual DIGEMIT", 
@@ -98,7 +116,7 @@ public class ReporteController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
         
         log.info("Solicitud de datos de rentabilidad JSON desde {} hasta {}", inicio, fin);
-        ReporteRentabilidadResponse reporte = reporteService.generarReporteRentabilidad(inicio, fin);
+        ReporteRentabilidadResponse reporte = reporteService.generarReporteRentabilidadDetallado(inicio, fin);
         return ResponseEntity.ok(reporte);
     }
 
@@ -126,7 +144,7 @@ public class ReporteController {
 
             switch (formato.toLowerCase()) {
                 case "pdf":
-                    bytes = ReportePdfGenerator.generarPdfRentabilidad(reporte);
+                    bytes = ReportePdfGenerator.generarPdfRentabilidad(reporte, razonSocial(), usuarioActual());
                     filename += ".pdf";
                     mediaType = MediaType.APPLICATION_PDF;
                     break;
@@ -180,7 +198,7 @@ public class ReporteController {
 
             switch (formato.toLowerCase()) {
                 case "pdf":
-                    bytes = ReportePdfGenerator.generarPdfEstadisticas(estadisticas);
+                    bytes = ReportePdfGenerator.generarPdfEstadisticas(estadisticas, razonSocial(), usuarioActual());
                     filename += ".pdf";
                     mediaType = MediaType.APPLICATION_PDF;
                     break;
@@ -234,7 +252,7 @@ public class ReporteController {
 
             switch (formato.toLowerCase()) {
                 case "pdf":
-                    bytes = ReportePdfGenerator.generarPdfEstadisticas(estadisticas);
+                    bytes = ReportePdfGenerator.generarPdfEstadisticas(estadisticas, razonSocial(), usuarioActual());
                     filename += ".pdf";
                     mediaType = MediaType.APPLICATION_PDF;
                     break;
@@ -259,9 +277,115 @@ public class ReporteController {
         }
     }
 
+    @GetMapping("/estadisticas/analisis/pdf")
+    @Operation(summary = "Genera el análisis de estadísticas en PDF",
+               description = "Exporta el análisis comparativo de ventas con resumen ejecutivo y tablas")
+    public ResponseEntity<byte[]> exportarAnalisisEstadisticasPdf(
+            @Parameter(description = "Fecha de inicio (formato: yyyy-MM-dd)", example = "2025-06-01")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+
+            @Parameter(description = "Fecha de fin (formato: yyyy-MM-dd)", example = "2025-06-30")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
+
+        log.info("Solicitud de análisis de estadísticas PDF desde {} hasta {}", inicio, fin);
+        AnalisisEstadisticasResponse analisis = estadisticaService.obtenerAnalisis(inicio, fin);
+        try {
+            byte[] bytes = ReportePdfGenerator.generarPdfAnalisisEstadisticas(
+                    analisis, razonSocial(), usuarioActual());
+            String filename = "estadisticas_" + inicio + "_al_" + fin + ".pdf";
+            return buildFileResponse(bytes, filename, MediaType.APPLICATION_PDF);
+        } catch (Exception e) {
+            log.error("Error al generar análisis de estadísticas PDF: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar el reporte: " + e.getMessage(), e);
+        }
+    }
+
+    // ==============================
+    // REPORTE DE ROTACIÓN Y PERMANENCIA (RF15)
+    // ==============================
+
+    @GetMapping("/rotacion-permanencia/json")
+    @Operation(summary = "Obtiene el reporte de rotación y permanencia en JSON",
+               description = "Devuelve unidades vendidas, días almacenado y rotación por producto y por lote")
+    public ResponseEntity<ReporteRotacionPermanenciaResponse> obtenerRotacionPermanenciaJson(
+            @Parameter(description = "Fecha de inicio (formato: yyyy-MM-dd)", example = "2025-12-01")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+
+            @Parameter(description = "Fecha de fin (formato: yyyy-MM-dd)", example = "2026-11-30")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin,
+
+            @Parameter(description = "ID de categoría (opcional)", example = "3")
+            @RequestParam(required = false) Integer categoriaId,
+
+            @Parameter(description = "Número de página (base 0)", example = "0")
+            @RequestParam(defaultValue = "0") int page,
+
+            @Parameter(description = "Filas por página (1 a 200)", example = "10")
+            @RequestParam(defaultValue = "10") int size,
+
+            @Parameter(description = "Orden: campo,dirección (asc o desc)", example = "unidadesVendidas,desc")
+            @RequestParam(defaultValue = "productoNombre,asc") String orden) {
+
+        log.info("Solicitud paginada de rotación y permanencia desde {} hasta {}, categoría {}, página {}, tamaño {}",
+                inicio, fin, categoriaId, page, size);
+        return ResponseEntity.ok(reporteService.generarReporteRotacionPermanenciaPaginado(
+                inicio, fin, categoriaId, page, size, orden));
+    }
+
+    @GetMapping("/rotacion-permanencia/pdf")
+    @Operation(summary = "Exporta el reporte de rotación y permanencia a PDF")
+    public ResponseEntity<byte[]> exportarRotacionPermanenciaPdf(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin,
+            @RequestParam(required = false) Integer categoriaId) {
+
+        log.info("Solicitud de rotación y permanencia PDF desde {} hasta {}", inicio, fin);
+        ReporteRotacionPermanenciaResponse reporte =
+                reporteService.generarReporteRotacionPermanencia(inicio, fin, categoriaId);
+        try {
+            byte[] bytes = ReportePdfGenerator.generarPdfRotacionPermanencia(reporte, razonSocial(), usuarioActual());
+            String filename = "rotacion_permanencia_" + inicio + "_" + fin + ".pdf";
+            return buildFileResponse(bytes, filename, MediaType.APPLICATION_PDF);
+        } catch (Exception e) {
+            log.error("Error al generar PDF de rotación y permanencia: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar el reporte: " + e.getMessage(), e);
+        }
+    }
+
+    @GetMapping("/rotacion-permanencia/excel")
+    @Operation(summary = "Exporta el reporte de rotación y permanencia a Excel")
+    public ResponseEntity<byte[]> exportarRotacionPermanenciaExcel(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin,
+            @RequestParam(required = false) Integer categoriaId) {
+
+        log.info("Solicitud de rotación y permanencia Excel desde {} hasta {}", inicio, fin);
+        ReporteRotacionPermanenciaResponse reporte =
+                reporteService.generarReporteRotacionPermanencia(inicio, fin, categoriaId);
+        try {
+            byte[] bytes = ReporteExcelGenerator.generarExcelRotacionPermanencia(reporte);
+            String filename = "rotacion_permanencia_" + inicio + "_" + fin + ".xlsx";
+            return buildFileResponse(bytes, filename, MediaType.APPLICATION_OCTET_STREAM);
+        } catch (Exception e) {
+            log.error("Error al generar Excel de rotación y permanencia: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar el reporte: " + e.getMessage(), e);
+        }
+    }
+
     // ==============================
     // MÉTODO AUXILIAR PARA CONSTRUIR RESPUESTA
     // ==============================
+
+    private String razonSocial() {
+        String razonSocial = parametroSistemaService.obtenerValorPorClave("RAZON_SOCIAL");
+        return razonSocial == null || razonSocial.isBlank() ? "ServiFarma" : razonSocial;
+    }
+
+    private String usuarioActual() {
+        var usuario = securityUtils.getUsuarioAutenticado();
+        String nombreCompleto = usuario.getNombreCompleto();
+        return nombreCompleto == null || nombreCompleto.isBlank() ? usuario.getUsuario() : nombreCompleto;
+    }
 
     private ResponseEntity<byte[]> buildFileResponse(byte[] bytes, String filename, MediaType mediaType) {
         HttpHeaders headers = new HttpHeaders();

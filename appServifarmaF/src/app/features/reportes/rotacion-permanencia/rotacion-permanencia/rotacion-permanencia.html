@@ -1,0 +1,277 @@
+<div class="rotacion-container">
+  <header class="reporte-cabecera">
+    <div>
+      <span class="reporte-eyebrow">RF15 · Análisis de inventario</span>
+      <h2 class="reporte-titulo">
+        <i class="bi bi-arrow-repeat me-2"></i>Rotación y Permanencia
+      </h2>
+      <div class="reporte-periodo">
+        <span><i class="bi bi-calendar3 me-1"></i>{{ periodoTexto }}</span>
+        <span class="reporte-periodo-separador">·</span>
+        <span><i class="bi bi-tags me-1"></i>{{ categoriaTexto }}</span>
+      </div>
+    </div>
+    <div class="export-acciones" role="group" aria-label="Exportar reporte de rotación">
+      <button class="btn-export pdf" (click)="descargar('pdf')" [disabled]="cargando || exportando !== null">
+        <span *ngIf="exportando === 'pdf'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'pdf'" class="bi bi-file-earmark-pdf me-1"></i>
+        {{ exportando === 'pdf' ? 'Generando...' : 'PDF' }}
+      </button>
+      <button class="btn-export excel" (click)="descargar('excel')" [disabled]="cargando || exportando !== null">
+        <span *ngIf="exportando === 'excel'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'excel'" class="bi bi-file-earmark-excel me-1"></i>
+        {{ exportando === 'excel' ? 'Generando...' : 'Excel' }}
+      </button>
+    </div>
+  </header>
+
+  <section class="filtros-bar" aria-label="Filtros del reporte">
+    <div class="rangos-rapidos">
+      <span class="rangos-etiqueta">Rango rápido</span>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'hoy'" (click)="aplicarRango('hoy')">Hoy</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'semana'" (click)="aplicarRango('semana')">Semana</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'mes'" (click)="aplicarRango('mes')">Mes</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'trimestre'" (click)="aplicarRango('trimestre')">Trimestre</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === '12meses'" (click)="aplicarRango('12meses')">12 meses</button>
+    </div>
+
+    <div class="filtros-controles">
+      <div class="campo-filtro">
+        <label for="fechaInicio">Desde</label>
+        <input id="fechaInicio" type="date" class="form-control form-control-sm"
+               [(ngModel)]="fechaInicio" (ngModelChange)="marcarPersonalizado()">
+      </div>
+      <div class="campo-filtro">
+        <label for="fechaFin">Hasta</label>
+        <input id="fechaFin" type="date" class="form-control form-control-sm"
+               [(ngModel)]="fechaFin" (ngModelChange)="marcarPersonalizado()">
+      </div>
+      <div class="campo-filtro campo-categoria">
+        <label for="categoria">Categoría</label>
+        <select id="categoria" class="form-select form-select-sm" [(ngModel)]="categoriaId">
+          <option [ngValue]="null">Todas</option>
+          <option *ngFor="let categoria of categorias" [ngValue]="categoria.id ?? null">
+            {{ categoria.nombre }}
+          </option>
+        </select>
+      </div>
+      <button class="btn-filtrar" (click)="aplicarFiltros()" [disabled]="cargando || exportando !== null">
+        <span *ngIf="cargando" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="!cargando" class="bi bi-arrow-clockwise me-1"></i>
+        {{ cargando ? 'Cargando' : 'Aplicar' }}
+      </button>
+    </div>
+  </section>
+
+  <div *ngIf="error" class="alert alert-danger py-2" role="alert">
+    <i class="bi bi-exclamation-triangle me-2"></i>{{ error }}
+  </div>
+  <div *ngIf="mensaje" class="alert alert-success py-2" role="alert">
+    <i class="bi bi-check-circle me-2"></i>{{ mensaje }}
+  </div>
+
+  <section class="resumen-grid" aria-label="Resumen de rotación">
+    <div class="resumen-card">
+      <span class="resumen-icono neutral"><i class="bi bi-box-seam"></i></span>
+      <div>
+        <small>Ítems analizados</small>
+        <strong *ngIf="!cargando">{{ totalRegistros | number }}</strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="resumen-nota">{{ tab === 'productos' ? 'Productos' : 'Lotes' }}</span>
+      </div>
+    </div>
+    <div class="resumen-card">
+      <span class="resumen-icono alta"><i class="bi bi-arrow-up-right-circle"></i></span>
+      <div>
+        <small>Rotación Alta</small>
+        <strong *ngIf="!cargando">{{ conteoAlta | number }}</strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="resumen-nota">{{ porcentaje(conteoAlta, totalRegistros) }}% del total</span>
+      </div>
+    </div>
+    <div class="resumen-card">
+      <span class="resumen-icono media"><i class="bi bi-dash-circle"></i></span>
+      <div>
+        <small>Rotación Media</small>
+        <strong *ngIf="!cargando">{{ conteoMedia | number }}</strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="resumen-nota">{{ porcentaje(conteoMedia, totalRegistros) }}% del total</span>
+      </div>
+    </div>
+    <div class="resumen-card">
+      <span class="resumen-icono baja"><i class="bi bi-arrow-down-right-circle"></i></span>
+      <div>
+        <small>Rotación Baja</small>
+        <strong *ngIf="!cargando">{{ conteoBaja | number }}</strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="resumen-nota">{{ porcentaje(conteoBaja, totalRegistros) }}% del total</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabla-card" aria-label="Detalle del reporte">
+    <div class="tabla-cabecera">
+      <div>
+        <h3>Detalle por {{ tab === 'productos' ? 'producto' : 'lote' }}</h3>
+        <small *ngIf="datosListos">
+          Página {{ paginaActual }} de {{ numeroPaginas }} · {{ totalRegistros | number }} registros
+        </small>
+      </div>
+      <div class="nav-pills-rotacion" role="tablist">
+        <button type="button" [class.activo]="tab === 'productos'" (click)="cambiarTab('productos')">
+          <i class="bi bi-box me-1"></i>Productos
+        </button>
+        <button type="button" [class.activo]="tab === 'lotes'" (click)="cambiarTab('lotes')">
+          <i class="bi bi-collection me-1"></i>Lotes
+        </button>
+      </div>
+    </div>
+
+    <ng-container *ngIf="cargando">
+      <div class="table-responsive">
+        <table class="table tabla-rotacion">
+          <tbody>
+            <tr *ngFor="let fila of filasSkeleton">
+              <td colspan="7"><span class="skeleton-line" [style.width.%]="90 - fila * 6"></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="datosListos">
+      <div class="buscador-fila">
+        <div class="buscador">
+          <i class="bi bi-search"></i>
+          <input type="search" class="form-control form-control-sm" placeholder="Buscar en la página actual"
+                 [(ngModel)]="busqueda">
+        </div>
+        <small class="text-muted">Los filtros y el orden se aplican en el servidor.</small>
+      </div>
+
+      <div *ngIf="sinDatos" class="estado-vacio">
+        <i class="bi bi-inbox"></i>
+        <p>No hay datos para el periodo y la categoría seleccionados.</p>
+      </div>
+
+      <div *ngIf="!sinDatos && items.length === 0" class="estado-vacio">
+        <i class="bi bi-search"></i>
+        <p>No hay coincidencias en la página cargada.</p>
+      </div>
+
+      <div *ngIf="!sinDatos && items.length > 0" class="table-responsive">
+        <table class="table tabla-rotacion align-middle mb-0">
+          <thead>
+            <tr>
+              <th>
+                <button class="orden-header" (click)="ordenar('productoNombre')">
+                  Ítem <span>{{ simboloOrden('productoNombre') }}</span>
+                </button>
+              </th>
+              <th class="text-end">
+                <button class="orden-header" (click)="ordenar('unidadesVendidas')">
+                  Unidades <span>{{ simboloOrden('unidadesVendidas') }}</span>
+                </button>
+              </th>
+              <th class="text-end">
+                <button class="orden-header" (click)="ordenar('unidadesPorDia')">
+                  Unid./día <span>{{ simboloOrden('unidadesPorDia') }}</span>
+                </button>
+              </th>
+              <th>
+                <button class="orden-header" (click)="ordenar('diasAlmacenado')">
+                  Días almacenado <span>{{ simboloOrden('diasAlmacenado') }}</span>
+                </button>
+              </th>
+              <th>Última venta</th>
+              <th class="text-end">
+                <button class="orden-header" (click)="ordenar('diasSinVentas')">
+                  Sin ventas <span>{{ simboloOrden('diasSinVentas') }}</span>
+                </button>
+              </th>
+              <th class="text-center">
+                <button class="orden-header" (click)="ordenar('rotacion')">
+                  Rotación <span>{{ simboloOrden('rotacion') }}</span>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of items">
+              <td>
+                <div class="fw-semibold">{{ item.productoNombre }}</div>
+                <small class="text-muted">
+                  <ng-container *ngIf="tab === 'lotes' && item.lote">Lote {{ item.lote }} · </ng-container>
+                  {{ item.categoriaNombre || 'Sin categoría' }}
+                </small>
+              </td>
+              <td class="text-end">{{ item.unidadesVendidas | number }}</td>
+              <td class="text-end">{{ item.unidadesPorDia | number:'1.2-2' }}</td>
+              <td>
+                <div class="progreso-container">
+                  <div class="progress progreso-almacenado">
+                    <div class="progress-bar" [ngClass]="claseBarra(item.rotacion)"
+                         [style.width.%]="porcentajeAlmacenado(item.diasAlmacenado)"></div>
+                  </div>
+                  <small>{{ item.diasAlmacenado }} días</small>
+                </div>
+              </td>
+              <td>{{ item.ultimaVenta ? (item.ultimaVenta | date:'dd/MM/yyyy HH:mm') : 'Sin ventas' }}</td>
+              <td class="text-end">{{ item.diasSinVentas ?? '—' }}</td>
+              <td class="text-center">
+                <span class="badge-rotacion" [ngClass]="claseRotacion(item.rotacion)">{{ item.rotacion }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div *ngIf="numeroPaginas > 1" class="paginacion">
+        <button type="button" (click)="paginaAnterior()" [disabled]="pagina === 0">
+          <i class="bi bi-chevron-left"></i> Anterior
+        </button>
+        <div class="paginacion-numeros">
+          <button type="button" *ngFor="let pagina of paginasDisponibles()"
+                  [class.activo]="pagina === paginaActual" (click)="irAPagina(pagina)">
+            {{ pagina }}
+          </button>
+        </div>
+        <button type="button" (click)="paginaSiguiente()" [disabled]="pagina + 1 >= numeroPaginas">
+          Siguiente <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    </ng-container>
+  </section>
+
+  <section *ngIf="datosListos" class="graficos-grid" aria-label="Gráficos de rotación">
+    <div class="grafico-card">
+      <div class="grafico-cabecera">
+        <div>
+          <h3>Distribución de rotación</h3>
+          <small>{{ tab === 'productos' ? 'Productos' : 'Lotes' }} por clasificación</small>
+        </div>
+      </div>
+      <div class="grafico-cuerpo">
+        <div *ngIf="!mostrarGraficos || cargandoGraficos" class="skeleton-grafico"></div>
+        <canvas *ngIf="mostrarGraficos && !cargandoGraficos"
+                baseChart [data]="doughnutChartData" [options]="doughnutChartOptions" [type]="doughnutChartType">
+        </canvas>
+      </div>
+    </div>
+
+    <div class="grafico-card">
+      <div class="grafico-cabecera">
+        <div>
+          <h3>Ítems críticos</h3>
+          <small>10 {{ tab === 'productos' ? 'productos' : 'lotes' }} con más días sin ventas</small>
+        </div>
+      </div>
+      <div class="grafico-cuerpo">
+        <div *ngIf="!mostrarGraficos || cargandoGraficos" class="skeleton-grafico"></div>
+        <canvas *ngIf="mostrarGraficos && !cargandoGraficos"
+                baseChart [data]="barChartData" [options]="barChartOptions" [type]="barChartType">
+        </canvas>
+      </div>
+    </div>
+  </section>
+</div>

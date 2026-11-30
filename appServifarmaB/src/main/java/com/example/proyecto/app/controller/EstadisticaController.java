@@ -1,5 +1,6 @@
 package com.example.proyecto.app.controller;
 
+import com.example.proyecto.app.dto.response.AnalisisEstadisticasResponse;
 import com.example.proyecto.app.service.EstadisticaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -178,5 +179,16 @@ public class EstadisticaController {
         
         Long transacciones = estadisticaService.obtenerTotalTransacciones(inicioDateTime, finDateTime);
         return ResponseEntity.ok(transacciones);
+    }
+
+    @GetMapping("/analisis")
+    @Operation(summary = "Obtiene el análisis completo de ventas del período")
+    public ResponseEntity<AnalisisEstadisticasResponse> obtenerAnalisis(
+            @Parameter(description = "Fecha de inicio (formato: yyyy-MM-dd)", example = "2026-11-01")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @Parameter(description = "Fecha de fin (formato: yyyy-MM-dd)", example = "2026-11-30")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
+        log.debug("Solicitud de análisis de estadísticas entre {} y {}", inicio, fin);
+        return ResponseEntity.ok(estadisticaService.obtenerAnalisis(inicio, fin));
     }
 }

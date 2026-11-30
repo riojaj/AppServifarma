@@ -1,45 +1,192 @@
 <div class="digemit-container">
-  <div class="card shadow-sm border-0 rounded-4 bg-light">
-    <div class="card-body">
-      <div class="row g-3 align-items-end">
-        <div class="col-md-4">
-          <label class="form-label fw-semibold small">Mes de Reporte</label>
-          <input type="month" class="form-control" [(ngModel)]="mesDigemit">
-        </div>
-        <div class="col-md-8 d-flex gap-2 justify-content-end">
-          <button class="btn btn-outline-primary" (click)="exportar('excel')" [disabled]="cargando">
-            <i class="bi bi-file-earmark-excel"></i> Excel
-          </button>
-          <button class="btn btn-outline-danger" (click)="exportar('pdf')" [disabled]="cargando">
-            <i class="bi bi-file-earmark-pdf"></i> PDF
-          </button>
-          <button class="btn btn-outline-secondary" (click)="exportar('csv')" [disabled]="cargando">
-            <i class="bi bi-file-earmark-text"></i> CSV
-          </button>
-          <button class="btn btn-outline-info" [disabled]="cargando">
-            <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargando}"></i>
-          {{ cargando ? 'Generando...' : 'Generar' }}
-            </button>
-        </div>
+  <header class="reporte-cabecera">
+    <div>
+      <span class="reporte-eyebrow">Reporte normativo mensual</span>
+      <h2 class="reporte-titulo">
+        <i class="bi bi-file-earmark-richtext me-2"></i>DIGEMID
+      </h2>
+      <div class="reporte-periodo">
+        <span><i class="bi bi-calendar3 me-1"></i>{{ periodoTexto }}</span>
+      </div>
+    </div>
+    <span class="estado-badge" [ngClass]="estadoReporte">
+      <span class="estado-punto"></span>{{ estadoTexto }}
+    </span>
+  </header>
+
+  <div *ngIf="error" class="alert alert-danger py-2" role="alert">
+    <i class="bi bi-exclamation-triangle me-2"></i>{{ error }}
+  </div>
+  <div *ngIf="mensaje" class="alert alert-success py-2" role="alert">
+    <i class="bi bi-check-circle me-2"></i>{{ mensaje }}
+  </div>
+
+  <div class="pasos-digemit">
+    <div class="paso" [class.activo]="estadoReporte === 'sin-generar'">
+      <span class="paso-numero">1</span>
+      <div>
+        <h3>Elegir mes</h3>
+        <small>Selecciona el periodo del reporte</small>
+      </div>
+    </div>
+    <div class="paso" [class.activo]="estadoReporte === 'generando'"
+         [class.completado]="estadoReporte === 'listo' || estadoReporte === 'sin-datos'">
+      <span class="paso-numero">2</span>
+      <div>
+        <h3>Vista previa</h3>
+        <small>Revisa los datos antes de descargar</small>
+      </div>
+    </div>
+    <div class="paso" [class.activo]="puedeDescargar || exportando !== null">
+      <span class="paso-numero">3</span>
+      <div>
+        <h3>Descargar</h3>
+        <small>Excel, PDF o CSV oficial</small>
       </div>
     </div>
   </div>
 
-  <!-- Información -->
-  <div class="alert py-3 mt-3" role="alert" style="background-color: #f0fdfa; border-color: #0d9488;">
-    <i class="bi bi-info-circle me-2" style="color: #0d9488;"></i>
-    <strong>Normativa DIGEMID:</strong> Este reporte mensual debe ser presentado según la normativa vigente. Exporta el archivo en el formato requerido por la entidad.
-  </div>
-
-  <!-- Vista previa -->
-  <div class="card shadow-sm border-0 rounded-4 mt-3 bg-light-subtle">
-    <div class="card-body">
-      <h6 class="fw-bold mb-3"><i class="bi bi-table me-2"></i>Vista previa del reporte</h6>
-      <div class="text-center text-muted py-4">
-        <i class="bi bi-printer display-4 d-block mb-3"></i>
-        <p>El reporte DIGEMID se genera al exportar. Selecciona el mes y haz clic en "Generar" para iniciar la descarga.</p>
-        <p class="small"><i class="bi bi-check-circle-fill text-success me-1"></i> Formato compatible: Excel, PDF, CSV</p>
+  <section class="tarjeta-paso">
+    <div class="tarjeta-paso-cabecera">
+      <div>
+        <h3><i class="bi bi-calendar2-month me-2"></i>Periodo del reporte</h3>
+        <small>El archivo se genera con el mes seleccionado.</small>
       </div>
     </div>
-  </div>
+    <div class="campo-mes">
+      <label for="mesDigemit">Mes</label>
+      <input id="mesDigemit" type="month" class="form-control form-control-sm" [(ngModel)]="mesDigemit"
+             (ngModelChange)="onMesCambio()">
+      <button type="button" class="btn-filtrar" (click)="prepararVistaPrevia()"
+              [disabled]="estadoReporte === 'generando'">
+        <span *ngIf="estadoReporte === 'generando'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="estadoReporte !== 'generando'" class="bi bi-eye me-1"></i>
+        Preparar vista previa
+      </button>
+    </div>
+  </section>
+
+  <section class="tarjeta-paso">
+    <div class="tarjeta-paso-cabecera">
+      <div>
+        <h3><i class="bi bi-table me-2"></i>Vista previa</h3>
+        <small>Los mismos datos que se incluyen en el archivo oficial</small>
+      </div>
+    </div>
+
+    <div *ngIf="estadoReporte === 'sin-generar'" class="estado-vacio">
+      <i class="bi bi-file-earmark-richtext"></i>
+      <p>Selecciona un mes y prepara la vista previa para ver los datos.</p>
+    </div>
+
+    <div *ngIf="estadoReporte === 'generando'">
+      <div class="resumen-grid">
+        <div *ngFor="let indice of filasSkeleton" class="resumen-card">
+          <span class="skeleton-line skeleton-numero"></span>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table tabla-digemit">
+          <tbody>
+            <tr *ngFor="let fila of filasSkeleton">
+              <td colspan="7"><span class="skeleton-line" [style.width.%]="90 - fila * 8"></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div *ngIf="estadoReporte === 'sin-datos'" class="estado-vacio">
+      <i class="bi bi-inbox"></i>
+      <p>No hay datos en el mes seleccionado.</p>
+    </div>
+
+    <ng-container *ngIf="estadoReporte === 'listo'">
+      <div class="resumen-grid">
+        <div class="resumen-card">
+          <span class="resumen-icono neutral"><i class="bi bi-list-check"></i></span>
+          <div>
+            <small>Registros</small>
+            <strong>{{ totalRegistros | number }}</strong>
+          </div>
+        </div>
+        <div class="resumen-card">
+          <span class="resumen-icono positivo"><i class="bi bi-box-seam"></i></span>
+          <div>
+            <small>Productos</small>
+            <strong>{{ productosDiferentes | number }}</strong>
+          </div>
+        </div>
+        <div class="resumen-card">
+          <span class="resumen-icono neutral"><i class="bi bi-pallet"></i></span>
+          <div>
+            <small>Unidades totales</small>
+            <strong>{{ totalUnidades | number }}</strong>
+          </div>
+        </div>
+        <div class="resumen-card">
+          <span class="resumen-icono" [ngClass]="lotesVencidos > 0 ? 'negativo' : 'positivo'">
+            <i class="bi bi-hourglass-split"></i>
+          </span>
+          <div>
+            <small>Lotes vencidos</small>
+            <strong>{{ lotesVencidos | number }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive tabla-preview">
+        <table class="table tabla-digemit align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Producto</th>
+              <th>Laboratorio</th>
+              <th>Principio activo</th>
+              <th>Lote</th>
+              <th>Vencimiento</th>
+              <th class="text-end">Cantidad</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of items">
+              <td>{{ item.codigoProducto }}</td>
+              <td class="fw-semibold">{{ item.nombreProducto }}</td>
+              <td>{{ item.laboratorio }}</td>
+              <td>{{ item.principioActivo }}</td>
+              <td>{{ item.lote }}</td>
+              <td>{{ item.fechaVencimiento | date:'dd/MM/yyyy' }}</td>
+              <td class="text-end">{{ item.cantidad | number }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+  </section>
+
+  <section class="tarjeta-paso descarga-paso" [class.habilitado]="puedeDescargar">
+    <div class="tarjeta-paso-cabecera">
+      <div>
+        <h3><i class="bi bi-download me-2"></i>Descargar reporte</h3>
+        <small>Los formatos conservan el contenido oficial para DIGEMID.</small>
+      </div>
+    </div>
+    <div class="export-acciones" role="group" aria-label="Exportar reporte DIGEMID">
+      <button type="button" class="btn-export excel" (click)="exportar('excel')" [disabled]="!puedeDescargar">
+        <span *ngIf="exportando === 'excel'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'excel'" class="bi bi-file-earmark-excel me-1"></i>
+        {{ exportando === 'excel' ? 'Generando...' : 'Excel' }}
+      </button>
+      <button type="button" class="btn-export pdf" (click)="exportar('pdf')" [disabled]="!puedeDescargar">
+        <span *ngIf="exportando === 'pdf'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'pdf'" class="bi bi-file-earmark-pdf me-1"></i>
+        {{ exportando === 'pdf' ? 'Generando...' : 'PDF' }}
+      </button>
+      <button type="button" class="btn-export csv" (click)="exportar('csv')" [disabled]="!puedeDescargar">
+        <span *ngIf="exportando === 'csv'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'csv'" class="bi bi-file-earmark-text me-1"></i>
+        {{ exportando === 'csv' ? 'Generando...' : 'CSV' }}
+      </button>
+    </div>
+  </section>
 </div>

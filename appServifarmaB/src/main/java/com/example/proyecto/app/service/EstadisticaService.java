@@ -1,5 +1,7 @@
 package com.example.proyecto.app.service;
 
+import com.example.proyecto.app.dto.response.AnalisisEstadisticasResponse;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -123,4 +125,6 @@ public interface EstadisticaService {
      * @return Número de transacciones.
      */
     Long obtenerTotalTransacciones(LocalDateTime inicio, LocalDateTime fin);
+
+    AnalisisEstadisticasResponse obtenerAnalisis(LocalDate inicio, LocalDate fin);
 }

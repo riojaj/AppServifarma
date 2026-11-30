@@ -32,6 +32,63 @@ export interface VentaPorDia {
   total: number;
 }
 
+export interface SerieVenta {
+  periodo: string;
+  total: number;
+  transacciones: number;
+  ticketPromedio: number;
+}
+
+export interface AgrupacionVenta {
+  etiqueta: string;
+  total: number;
+  transacciones: number;
+  orden: number;
+}
+
+export interface ProductoVenta {
+  productoId: number;
+  nombre: string;
+  cantidad: number;
+  totalFacturado: number;
+}
+
+export interface CategoriaVenta {
+  nombre: string;
+  totalFacturado: number;
+  unidades: number;
+}
+
+export interface MedioPagoVenta {
+  medioPago: string;
+  total: number;
+  transacciones: number;
+  porcentaje: number;
+}
+
+export interface AnalisisEstadisticas {
+  fechaInicio: string;
+  fechaFin: string;
+  diasPeriodo: number;
+  granularidad: 'dia' | 'mes';
+  totalVentas: number;
+  totalTransacciones: number;
+  ticketPromedio: number;
+  totalVentasAnterior: number;
+  transaccionesAnterior: number;
+  ticketPromedioAnterior: number;
+  variacionTotalVentas: number | null;
+  variacionTransacciones: number | null;
+  variacionTicketPromedio: number | null;
+  serieVentas: SerieVenta[];
+  ventasPorHora: AgrupacionVenta[];
+  ventasPorDiaSemana: AgrupacionVenta[];
+  topProductos: ProductoVenta[];
+  topCategorias: CategoriaVenta[];
+  distribucionMediosPago: MedioPagoVenta[];
+  ventasPorVendedor: AgrupacionVenta[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -107,6 +164,14 @@ export class EstadisticaService {
       .set('inicio', inicio)
       .set('fin', fin);
     return this.http.get<number>(`${this.apiUrl}/total-transacciones`, { params })
+      .pipe(catchError(this.handleError));
+  }
+
+  obtenerAnalisis(inicio: string, fin: string): Observable<AnalisisEstadisticas> {
+    const params = new HttpParams()
+      .set('inicio', inicio)
+      .set('fin', fin);
+    return this.http.get<AnalisisEstadisticas>(`${this.apiUrl}/analisis`, { params })
       .pipe(catchError(this.handleError));
   }
 

@@ -1,75 +1,245 @@
 <div class="rentabilidad-container">
-  <!-- Filtros -->
-  <div class="card shadow-sm border-0 rounded-4 p-3 mb-4">
-    <div class="row g-3 align-items-end">
-      <div class="col-md-3">
-        <button class="btn btn-outline-secondary btn-sm w-100" (click)="aplicarFiltroHoy()">
-          <i class="bi bi-calendar-day me-1"></i> Hoy
-        </button>
-      </div>
-      <div class="col-md-3">
-        <button class="btn btn-outline-secondary btn-sm w-100" (click)="aplicarFiltroSemana()">
-          <i class="bi bi-calendar-week me-1"></i> Esta Semana
-        </button>
-      </div>
-      <div class="col-md-3">
-        <button class="btn btn-outline-secondary btn-sm w-100" (click)="aplicarFiltroMes()">
-          <i class="bi bi-calendar-month me-1"></i> Este Mes
-        </button>
-      </div>
-      <div class="col-md-3">
-        <button class="btn btn-primary w-100" style="background-color: #0d9488; border-color: #0d9488;" (click)="cargarRentabilidad()" [disabled]="cargando">
-          <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargando}"></i>
-          {{ cargando ? 'Cargando...' : 'Filtrar' }}
-        </button>
+  <header class="reporte-cabecera">
+    <div>
+      <span class="reporte-eyebrow">RF11 · Resultados del negocio</span>
+      <h2 class="reporte-titulo">
+        <i class="bi bi-graph-up-arrow me-2"></i>Rentabilidad
+      </h2>
+      <div class="reporte-periodo">
+        <span><i class="bi bi-calendar3 me-1"></i>{{ periodoTexto }}</span>
       </div>
     </div>
-    <div class="row g-3 mt-2">
-      <div class="col-md-6">
-        <label class="form-label fw-semibold small">Fecha Inicio</label>
-        <input type="date" class="form-control" [(ngModel)]="fechaInicio">
+    <div class="export-acciones" role="group" aria-label="Exportar reporte de rentabilidad">
+      <button type="button" class="btn-export excel" (click)="exportar('excel')" [disabled]="cargando || exportando !== null">
+        <span *ngIf="exportando === 'excel'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'excel'" class="bi bi-file-earmark-excel me-1"></i>
+        {{ exportando === 'excel' ? 'Generando...' : 'Excel' }}
+      </button>
+      <button type="button" class="btn-export pdf" (click)="exportar('pdf')" [disabled]="cargando || exportando !== null">
+        <span *ngIf="exportando === 'pdf'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'pdf'" class="bi bi-file-earmark-pdf me-1"></i>
+        {{ exportando === 'pdf' ? 'Generando...' : 'PDF' }}
+      </button>
+      <button type="button" class="btn-export csv" (click)="exportar('csv')" [disabled]="cargando || exportando !== null">
+        <span *ngIf="exportando === 'csv'" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="exportando !== 'csv'" class="bi bi-file-earmark-text me-1"></i>
+        {{ exportando === 'csv' ? 'Generando...' : 'CSV' }}
+      </button>
+    </div>
+  </header>
+
+  <section class="filtros-bar" aria-label="Filtros de rentabilidad">
+    <div class="rangos-rapidos">
+      <span class="rangos-etiqueta">Rango rápido</span>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'hoy'" (click)="aplicarRango('hoy')">Hoy</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'semana'" (click)="aplicarRango('semana')">Semana</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'mes'" (click)="aplicarRango('mes')">Mes</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === 'trimestre'" (click)="aplicarRango('trimestre')">Trimestre</button>
+      <button type="button" class="rango-chip" [class.activo]="rangoActivo === '12meses'" (click)="aplicarRango('12meses')">12 meses</button>
+    </div>
+
+    <div class="filtros-controles">
+      <div class="campo-filtro">
+        <label for="fechaInicio">Desde</label>
+        <input id="fechaInicio" type="date" class="form-control form-control-sm"
+               [(ngModel)]="fechaInicio" (ngModelChange)="marcarPersonalizado()">
       </div>
-      <div class="col-md-6">
-        <label class="form-label fw-semibold small">Fecha Fin</label>
-        <input type="date" class="form-control" [(ngModel)]="fechaFin">
+      <div class="campo-filtro">
+        <label for="fechaFin">Hasta</label>
+        <input id="fechaFin" type="date" class="form-control form-control-sm"
+               [(ngModel)]="fechaFin" (ngModelChange)="marcarPersonalizado()">
+      </div>
+      <button type="button" class="btn-filtrar" (click)="cargarRentabilidad()" [disabled]="cargando || exportando !== null">
+        <span *ngIf="cargando" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="!cargando" class="bi bi-arrow-clockwise me-1"></i>
+        {{ cargando ? 'Cargando' : 'Aplicar' }}
+      </button>
+    </div>
+  </section>
+
+  <div *ngIf="error" class="alert alert-danger py-2" role="alert">
+    <i class="bi bi-exclamation-triangle me-2"></i>{{ error }}
+  </div>
+  <div *ngIf="mensaje" class="alert alert-success py-2" role="alert">
+    <i class="bi bi-check-circle me-2"></i>{{ mensaje }}
+  </div>
+
+  <section class="kpi-grid" aria-label="Indicadores de rentabilidad">
+    <div class="kpi-card">
+      <span class="kpi-icono" [ngClass]="claseIcono(ingresosTotales)"><i class="bi bi-cash-stack"></i></span>
+      <div>
+        <small>Ingresos</small>
+        <strong *ngIf="!cargando" [ngClass]="claseValor(ingresosTotales)">
+          {{ ingresosTotales | currency:'S/ ':'symbol':'1.2-2' }}
+        </strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="variacion" [ngClass]="claseVariacion(rentabilidad?.variacionIngresos)">
+          {{ textoVariacion(rentabilidad?.variacionIngresos) }}
+        </span>
       </div>
     </div>
-  </div>
+    <div class="kpi-card">
+      <span class="kpi-icono" [ngClass]="claseIcono(costoVentas)"><i class="bi bi-credit-card-2-front"></i></span>
+      <div>
+        <small>Costos</small>
+        <strong *ngIf="!cargando" [ngClass]="claseValor(costoVentas)">
+          {{ costoVentas | currency:'S/ ':'symbol':'1.2-2' }}
+        </strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="variacion" [ngClass]="claseVariacion(rentabilidad?.variacionCostos)">
+          {{ textoVariacion(rentabilidad?.variacionCostos) }}
+        </span>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-icono" [ngClass]="claseIcono(mermas)"><i class="bi bi-exclamation-triangle"></i></span>
+      <div>
+        <small>Mermas</small>
+        <strong *ngIf="!cargando" [ngClass]="claseValor(mermas)">
+          {{ mermas | currency:'S/ ':'symbol':'1.2-2' }}
+        </strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="variacion" [ngClass]="claseVariacion(rentabilidad?.variacionMermas)">
+          {{ textoVariacion(rentabilidad?.variacionMermas) }}
+        </span>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-icono" [ngClass]="claseIcono(margenBruto)"><i class="bi bi-graph-up"></i></span>
+      <div>
+        <small>Margen bruto</small>
+        <strong *ngIf="!cargando" [ngClass]="claseValor(margenBruto)">
+          {{ margenBruto | currency:'S/ ':'symbol':'1.2-2' }}
+        </strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="variacion" [ngClass]="claseVariacion(rentabilidad?.variacionMargenBruto)">
+          {{ textoVariacion(rentabilidad?.variacionMargenBruto) }}
+        </span>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-icono" [ngClass]="claseIcono(margenNeto)"><i class="bi bi-graph-up-arrow"></i></span>
+      <div>
+        <small>Margen neto</small>
+        <strong *ngIf="!cargando" [ngClass]="claseValor(margenNeto)">
+          {{ margenNeto | currency:'S/ ':'symbol':'1.2-2' }}
+        </strong>
+        <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
+        <span class="variacion" [ngClass]="claseVariacion(rentabilidad?.variacionMargenNeto)">
+          {{ textoVariacion(rentabilidad?.variacionMargenNeto) }}
+        </span>
+      </div>
+    </div>
+  </section>
 
-  <!-- Spinner -->
-  <div *ngIf="cargando" class="text-center py-3">
-    <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Cargando...</span></div>
-  </div>
+  <section class="graficos-grid" aria-label="Gráficos de rentabilidad">
+    <div class="grafico-card">
+      <div class="grafico-cabecera">
+        <div>
+          <h3>Ingresos vs. Costos</h3>
+          <small>Evolución {{ granularidadTexto.toLowerCase() }} del periodo seleccionado</small>
+        </div>
+        <span class="grafico-etiqueta">{{ granularidadTexto }}</span>
+      </div>
+      <div class="grafico-cuerpo">
+        <div *ngIf="cargando" class="skeleton-grafico"></div>
+        <canvas *ngIf="!cargando"
+                baseChart [data]="lineChartData" [options]="lineChartOptions" [type]="lineChartType">
+        </canvas>
+      </div>
+    </div>
 
-  <!-- KPIs -->
-  <div *ngIf="!cargando && rentabilidad" class="row g-3 mb-4">
-    <div class="col-md-2"><div class="card shadow-sm border-0 rounded-4 h-100"><div class="card-body text-center p-2"><i class="bi bi-cash-stack display-6" style="color: #0d9488;"></i><h6 class="text-muted mt-1">Ingresos</h6><h5 class="fw-bold">{{ ingresosTotales | currency:'S/ ':'symbol':'1.2-2' }}</h5></div></div></div>
-    <div class="col-md-2"><div class="card shadow-sm border-0 rounded-4 h-100"><div class="card-body text-center p-2"><i class="bi bi-credit-card-2-front display-6" style="color: #f59e0b;"></i><h6 class="text-muted mt-1">Costos</h6><h5 class="fw-bold">{{ costoVentas | currency:'S/ ':'symbol':'1.2-2' }}</h5></div></div></div>
-    <div class="col-md-2"><div class="card shadow-sm border-0 rounded-4 h-100"><div class="card-body text-center p-2"><i class="bi bi-exclamation-triangle display-6" style="color: #ef4444;"></i><h6 class="text-muted mt-1">Mermas</h6><h5 class="fw-bold">{{ mermas | currency:'S/ ':'symbol':'1.2-2' }}</h5></div></div></div>
-    <div class="col-md-3"><div class="card shadow-sm border-0 rounded-4 h-100"><div class="card-body text-center p-2"><i class="bi bi-graph-up-arrow display-6" style="color: #3b82f6;"></i><h6 class="text-muted mt-1">Margen Bruto</h6><h5 class="fw-bold">{{ margenBruto | currency:'S/ ':'symbol':'1.2-2' }}</h5></div></div></div>
-    <div class="col-md-3"><div class="card shadow-sm border-0 rounded-4 h-100"><div class="card-body text-center p-2"><i class="bi bi-graph-up-arrow display-6" style="color: #0d9488;"></i><h6 class="text-muted mt-1">Margen Neto</h6><h5 class="fw-bold">{{ margenNeto | currency:'S/ ':'symbol':'1.2-2' }}</h5></div></div></div>
-  </div>
-
-  <!-- Gráfico -->
-  <div *ngIf="!cargando && rentabilidad" class="row">
-    <div class="col-lg-12">
-      <div class="card shadow-sm border-0 rounded-4">
-        <div class="card-header bg-transparent border-0 pt-3"><h6 class="fw-bold mb-0"><i class="bi bi-pie-chart me-2" style="color: #0d9488;"></i>Margen por Categoría</h6></div>
-        <div class="card-body">
-          <canvas baseChart [data]="barChartData" [options]="barChartOptions" [type]="barChartType"></canvas>
-          <div *ngIf="categorias.length === 0" class="text-center text-muted mt-3"><i class="bi bi-inbox display-6 d-block"></i><p>No hay datos de categorías para el período seleccionado</p></div>
+    <div class="grafico-card">
+      <div class="grafico-cabecera">
+        <div>
+          <h3>Margen por categoría</h3>
+          <small>Verde: margen positivo · Rojo: margen negativo</small>
         </div>
       </div>
+      <div class="grafico-cuerpo">
+        <div *ngIf="cargando" class="skeleton-grafico"></div>
+        <canvas *ngIf="!cargando"
+                baseChart [data]="barChartData" [options]="barChartOptions"
+                          [type]="barChartType" [plugins]="barPlugins">
+        </canvas>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Botones de exportación -->
-  <div *ngIf="!cargando && rentabilidad" class="d-flex gap-2 mt-3">
-    <button class="btn-farma-excel" (click)="exportar('excel')"><i class="bi bi-file-earmark-excel"></i> Excel</button>
-    <button class="btn-farma-pdf" (click)="exportar('pdf')"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
-    <button class="btn-farma-csv" (click)="exportar('csv')"><i class="bi bi-file-earmark-text"></i> CSV</button>
-  </div>
+  <section class="tabla-card" aria-label="Detalle de productos por margen">
+    <div class="tabla-cabecera">
+      <div>
+        <h3>Detalle de productos</h3>
+        <small>Los 5 productos con mayor y menor margen del periodo</small>
+      </div>
+      <div class="nav-pills-rentabilidad" role="tablist">
+        <button type="button" [class.activo]="detalleTab === 'mejores'" (click)="cambiarDetalle('mejores')">
+          <i class="bi bi-arrow-up-right-circle me-1"></i>Mayor margen
+        </button>
+        <button type="button" [class.activo]="detalleTab === 'peores'" (click)="cambiarDetalle('peores')">
+          <i class="bi bi-arrow-down-right-circle me-1"></i>Menor margen
+        </button>
+      </div>
+    </div>
 
-  <!-- Sin datos -->
-  <div *ngIf="!cargando && !rentabilidad" class="text-center py-4 text-muted"><i class="bi bi-inbox display-4 d-block mb-2"></i><p>No hay datos de rentabilidad. Ajusta el rango de fechas.</p></div>
+    <ng-container *ngIf="cargando">
+      <div class="table-responsive">
+        <table class="table tabla-rentabilidad">
+          <tbody>
+            <tr *ngFor="let fila of filasSkeleton">
+              <td colspan="7"><span class="skeleton-line" [style.width.%]="90 - fila * 7"></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="!cargando">
+      <div *ngIf="productosDetalle.length === 0" class="estado-vacio">
+        <i class="bi bi-inbox"></i>
+        <p>No hay productos con ventas en el periodo seleccionado.</p>
+      </div>
+
+      <div *ngIf="productosDetalle.length > 0" class="table-responsive">
+        <table class="table tabla-rentabilidad align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th class="text-end">Unidades</th>
+              <th class="text-end">Ingresos</th>
+              <th class="text-end">Costos</th>
+              <th class="text-end">Margen</th>
+              <th class="text-center">Resultado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let producto of productosDetalle">
+              <td>
+                <div class="fw-semibold">{{ producto.productoNombre }}</div>
+                <small class="text-muted">Código {{ producto.productoId }}</small>
+              </td>
+              <td>{{ producto.categoriaNombre || 'Sin categoría' }}</td>
+              <td class="text-end">{{ producto.unidadesVendidas | number }}</td>
+              <td class="text-end">{{ producto.ingresos | currency:'S/ ':'symbol':'1.2-2' }}</td>
+              <td class="text-end">{{ producto.costos | currency:'S/ ':'symbol':'1.2-2' }}</td>
+              <td class="text-end" [ngClass]="claseValor(producto.margen)">
+                {{ producto.margen | currency:'S/ ':'symbol':'1.2-2' }}
+              </td>
+              <td class="text-center">
+                <span class="badge-margen" [ngClass]="claseMargen(producto.margen)">
+                  {{ producto.margen < 0 ? 'Pérdida' : 'Ganancia' }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+  </section>
+
+  <div *ngIf="!cargando && sinDatos" class="estado-vacio estado-principal">
+    <i class="bi bi-inbox"></i>
+    <p>No hay datos de rentabilidad. Ajusta el rango de fechas.</p>
+  </div>
 </div>

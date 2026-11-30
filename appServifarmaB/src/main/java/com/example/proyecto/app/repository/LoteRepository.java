@@ -157,8 +157,7 @@ public interface LoteRepository extends JpaRepository<Lote, Integer> {
      */
     @Query("SELECT COUNT(l) FROM Lote l WHERE l.producto.id = :productoId")
     long countByProductoId(@Param("productoId") Integer productoId);
-    
-    
+
     /**
      * Obtiene lotes activos que tienen una cantidad específica (ej. 0 para agotados).
      */

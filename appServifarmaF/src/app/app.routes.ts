@@ -166,16 +166,26 @@ export const routes: Routes = [
               .then(m => m.DigemitComponent)
           },
           {
+            // RF15: reporte de rotación y permanencia (solo administrador)
+            path: 'rotacion-permanencia',
+            loadComponent: () => import('./features/reportes/rotacion-permanencia/rotacion-permanencia/rotacion-permanencia')
+              .then(m => m.RotacionPermanenciaComponent),
+            canActivate: [AuthGuard],
+            data: { roles: ['admin'] }
+          },
+          {
+            path: 'estadisticas',
+            loadComponent: () => import('./features/estadisticas/dashboard/dashboard').then(m => m.DashboardEstadisticasComponent)
+          },
+          {
             path: '',
             redirectTo: 'rentabilidad',
             pathMatch: 'full'
           }
         ]
-      }, {
-
-        path: 'estadisticas',
-        loadComponent: () => import('./features/estadisticas/dashboard/dashboard').then(m => m.DashboardEstadisticasComponent)
       },
+      // Ruta antigua: se conserva como redirección para no romper enlaces
+      { path: 'estadisticas', redirectTo: 'reportes/estadisticas', pathMatch: 'full' },
       {
         // RF34: módulo unificado de auditoría (solo administrador)
         path: 'auditoria',

@@ -3,12 +3,14 @@ package com.example.proyecto.app.util;
 import com.example.proyecto.app.dto.response.ReporteDigemitResponse;
 import com.example.proyecto.app.dto.response.ReporteRentabilidadResponse;
 import com.example.proyecto.app.dto.response.EstadisticasVentasResponse;
+import com.example.proyecto.app.dto.response.ReporteRotacionPermanenciaResponse;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 /**
  * Utilidad para generar reportes en formato Excel (.xlsx) utilizando Apache POI.
@@ -381,6 +383,125 @@ public final class ReporteExcelGenerator {
 
             workbook.write(out);
             return out.toByteArray();
+        }
+    }
+
+    // ==============================
+    // REPORTE DE ROTACIÓN Y PERMANENCIA (RF15)
+    // ==============================
+
+    /**
+     * Genera un archivo Excel con el resumen y los desgloses por producto y por lote.
+     */
+    public static byte[] generarExcelRotacionPermanencia(ReporteRotacionPermanenciaResponse reporte)
+            throws IOException {
+        try (Workbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            Sheet resumen = workbook.createSheet("Resumen");
+            int fila = 0;
+
+            Row titulo = resumen.createRow(fila++);
+            Cell celdaTitulo = titulo.createCell(0);
+            celdaTitulo.setCellValue("REPORTE DE ROTACIÓN Y PERMANENCIA");
+            celdaTitulo.setCellStyle(crearEstiloTitulo(workbook));
+            resumen.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(0, 0, 0, 3));
+
+            resumen.createRow(fila++).createCell(0).setCellValue("Período: " +
+                    reporte.getFechaInicio().format(DATE_FORMATTER) + " al " +
+                    reporte.getFechaFin().format(DATE_FORMATTER));
+
+            String[][] resumenData = {
+                    {"Productos analizados", String.valueOf(reporte.getTotalProductos())},
+                    {"Lotes analizados", String.valueOf(reporte.getTotalLotes())},
+                    {"Baja: días sin ventas", String.valueOf(reporte.getDiasSinVentasBaja())},
+                    {"Alta: unidades/día", reporte.getCorteRotacionAltaUnidadesDia().toPlainString()},
+                    {"Media: unidades/día", reporte.getCorteRotacionMediaUnidadesDia().toPlainString()},
+                    {"Categoría", reporte.getCategoriaId() == null ? "Todas" : String.valueOf(reporte.getCategoriaId())}
+            };
+            for (String[] dato : resumenData) {
+                Row filaDato = resumen.createRow(fila++);
+                filaDato.createCell(0).setCellValue(dato[0]);
+                filaDato.createCell(1).setCellValue(dato[1]);
+            }
+            for (int i = 0; i < 2; i++) {
+                resumen.autoSizeColumn(i);
+            }
+
+            agregarHojaRotacion(workbook, "Por producto", reporte.getProductos(), false);
+            agregarHojaRotacion(workbook, "Por lote", reporte.getLotes(), true);
+
+            workbook.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static void agregarHojaRotacion(Workbook workbook, String nombreHoja,
+                                            List<ReporteRotacionPermanenciaResponse.ItemRotacion> items,
+                                            boolean porLote) {
+        Sheet sheet = workbook.createSheet(nombreHoja);
+        int fila = 0;
+        CellStyle headerStyle = crearEstiloHeader(workbook);
+        CellStyle enteroStyle = crearEstiloEntero(workbook);
+        CellStyle decimalStyle = crearEstiloMoneda(workbook);
+
+        String[] headers = porLote
+                ? new String[]{"Producto", "Lote", "Categoría", "Ingreso", "Unidades vendidas", "Unid./día",
+                               "Días almacenado", "Última venta", "Días sin ventas", "Rotación"}
+                : new String[]{"Producto", "Categoría", "Unidades vendidas", "Unid./día", "Días almacenado",
+                               "Última venta", "Días sin ventas", "Rotación"};
+
+        Row titulo = sheet.createRow(fila++);
+        Cell celdaTitulo = titulo.createCell(0);
+        celdaTitulo.setCellValue(nombreHoja.toUpperCase());
+        celdaTitulo.setCellStyle(crearEstiloTitulo(workbook));
+        sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(0, 0, 0, headers.length - 1));
+
+        Row cabecera = sheet.createRow(fila++);
+        for (int i = 0; i < headers.length; i++) {
+            Cell celda = cabecera.createCell(i);
+            celda.setCellValue(headers[i]);
+            celda.setCellStyle(headerStyle);
+        }
+
+        for (ReporteRotacionPermanenciaResponse.ItemRotacion item : items) {
+            Row filaItem = sheet.createRow(fila++);
+            int columna = 0;
+            filaItem.createCell(columna++).setCellValue(item.getProductoNombre());
+            if (porLote) {
+                filaItem.createCell(columna++).setCellValue(item.getLote());
+            }
+            filaItem.createCell(columna++).setCellValue(
+                    item.getCategoriaNombre() == null ? "N/A" : item.getCategoriaNombre());
+            if (porLote) {
+                Cell ingreso = filaItem.createCell(columna++);
+                ingreso.setCellValue(item.getFechaIngreso().format(DATE_FORMATTER));
+            }
+            Cell unidades = filaItem.createCell(columna++);
+            unidades.setCellValue(item.getUnidadesVendidas());
+            unidades.setCellStyle(enteroStyle);
+
+            Cell unidadesPorDia = filaItem.createCell(columna++);
+            unidadesPorDia.setCellValue(item.getUnidadesPorDia().doubleValue());
+            unidadesPorDia.setCellStyle(decimalStyle);
+
+            Cell diasAlmacenado = filaItem.createCell(columna++);
+            diasAlmacenado.setCellValue(item.getDiasAlmacenado());
+            diasAlmacenado.setCellStyle(enteroStyle);
+
+            Cell ultimaVenta = filaItem.createCell(columna++);
+            ultimaVenta.setCellValue(item.getUltimaVenta() == null
+                    ? "Sin ventas" : item.getUltimaVenta().format(DATETIME_FORMATTER));
+
+            Cell diasSinVentas = filaItem.createCell(columna++);
+            diasSinVentas.setCellValue(item.getDiasSinVentas() == null
+                    ? "Sin ventas" : String.valueOf(item.getDiasSinVentas()));
+
+            filaItem.createCell(columna).setCellValue(item.getRotacion());
+        }
+
+        for (int i = 0; i < headers.length; i++) {
+            sheet.autoSizeColumn(i);
         }
     }
 

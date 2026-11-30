@@ -1,5 +1,10 @@
 package com.example.proyecto.app.repository;
 
+import com.example.proyecto.app.dto.projection.AgrupacionVentaProjection;
+import com.example.proyecto.app.dto.projection.DistribucionPagoProjection;
+import com.example.proyecto.app.dto.projection.ResumenVentaProjection;
+import com.example.proyecto.app.dto.projection.SerieVentaProjection;
+import com.example.proyecto.app.dto.projection.ValorPeriodoProjection;
 import com.example.proyecto.app.entity.Venta;
 import com.example.proyecto.app.entity.Venta.EstadoVenta;
 import com.example.proyecto.app.entity.Venta.MedioPago;
@@ -136,5 +141,70 @@ public interface VentaRepository extends JpaRepository<Venta, Integer> {
     BigDecimal sumTotalByCajaIdAndMedioPagoAndEstado(@Param("cajaId") Integer cajaId,
                                                       @Param("medioPago") MedioPago medioPago,
                                                       @Param("estado") EstadoVenta estado);
-    
+
+    @Query(value = "SELECT DATE(v.fecha) AS periodo, COALESCE(SUM(v.total), 0) AS total " +
+            "FROM ventas v " +
+            "WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY DATE(v.fecha) ORDER BY periodo", nativeQuery = true)
+    List<ValorPeriodoProjection> findIngresosRentabilidadPorDia(@Param("inicio") LocalDateTime inicio,
+                                                                @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT DATE_FORMAT(v.fecha, '%Y-%m') AS periodo, COALESCE(SUM(v.total), 0) AS total " +
+            "FROM ventas v " +
+            "WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY DATE_FORMAT(v.fecha, '%Y-%m') ORDER BY periodo", nativeQuery = true)
+    List<ValorPeriodoProjection> findIngresosRentabilidadPorMes(@Param("inicio") LocalDateTime inicio,
+                                                                 @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT COALESCE(SUM(v.total), 0) AS total, COUNT(v.id) AS transacciones " +
+            "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada'", nativeQuery = true)
+    ResumenVentaProjection findResumenAnalisis(@Param("inicio") LocalDateTime inicio,
+                                               @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT DATE_FORMAT(v.fecha, '%Y-%m-%d') AS periodo, COALESCE(SUM(v.total), 0) AS total, " +
+            "COUNT(v.id) AS transacciones, COALESCE(SUM(v.total), 0) / NULLIF(COUNT(v.id), 0) AS ticketPromedio " +
+            "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY DATE_FORMAT(v.fecha, '%Y-%m-%d') ORDER BY periodo", nativeQuery = true)
+    List<SerieVentaProjection> findSerieDiariaAnalisis(@Param("inicio") LocalDateTime inicio,
+                                                       @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT DATE_FORMAT(v.fecha, '%Y-%m') AS periodo, COALESCE(SUM(v.total), 0) AS total, " +
+            "COUNT(v.id) AS transacciones, COALESCE(SUM(v.total), 0) / NULLIF(COUNT(v.id), 0) AS ticketPromedio " +
+            "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY DATE_FORMAT(v.fecha, '%Y-%m') ORDER BY periodo", nativeQuery = true)
+    List<SerieVentaProjection> findSerieMensualAnalisis(@Param("inicio") LocalDateTime inicio,
+                                                        @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT DATE_FORMAT(v.fecha, '%H') AS etiqueta, COALESCE(SUM(v.total), 0) AS total, " +
+            "COUNT(v.id) AS transacciones, CAST(DATE_FORMAT(v.fecha, '%H') AS UNSIGNED) AS orden " +
+            "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY DATE_FORMAT(v.fecha, '%H') ORDER BY orden", nativeQuery = true)
+    List<AgrupacionVentaProjection> findVentasPorHoraAnalisis(@Param("inicio") LocalDateTime inicio,
+                                                              @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT CASE DAYOFWEEK(v.fecha) WHEN 1 THEN 'Domingo' WHEN 2 THEN 'Lunes' " +
+            "WHEN 3 THEN 'Martes' WHEN 4 THEN 'Miércoles' WHEN 5 THEN 'Jueves' " +
+            "WHEN 6 THEN 'Viernes' ELSE 'Sábado' END AS etiqueta, " +
+            "COALESCE(SUM(v.total), 0) AS total, COUNT(v.id) AS transacciones, " +
+            "CASE WHEN DAYOFWEEK(v.fecha) = 1 THEN 7 ELSE DAYOFWEEK(v.fecha) - 1 END AS orden " +
+            "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY DAYOFWEEK(v.fecha) ORDER BY orden", nativeQuery = true)
+    List<AgrupacionVentaProjection> findVentasPorDiaSemanaAnalisis(@Param("inicio") LocalDateTime inicio,
+                                                                   @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT v.medio_pago AS medioPago, COALESCE(SUM(v.total), 0) AS total, " +
+            "COUNT(v.id) AS transacciones " +
+            "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY v.medio_pago ORDER BY total DESC", nativeQuery = true)
+    List<DistribucionPagoProjection> findDistribucionMediosPagoAnalisis(@Param("inicio") LocalDateTime inicio,
+                                                                        @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT COALESCE(u.nombre_completo, u.usuario) AS etiqueta, " +
+            "COALESCE(SUM(v.total), 0) AS total, COUNT(v.id) AS transacciones, 0 AS orden " +
+            "FROM ventas v JOIN usuarios u ON u.id = v.usuario_id " +
+            "WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
+            "GROUP BY u.id, COALESCE(u.nombre_completo, u.usuario) ORDER BY total DESC LIMIT 10", nativeQuery = true)
+    List<AgrupacionVentaProjection> findVentasPorVendedorAnalisis(@Param("inicio") LocalDateTime inicio,
+                                                                  @Param("fin") LocalDateTime fin);
+
 }
