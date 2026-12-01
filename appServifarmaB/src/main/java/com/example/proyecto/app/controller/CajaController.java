@@ -117,6 +117,18 @@ public class CajaController {
         return ResponseEntity.ok(total);
     }
 
+    @GetMapping("/{cajaId}/total-simulado")
+    public ResponseEntity<BigDecimal> obtenerTotalVentasSimuladasCaja(@PathVariable Integer cajaId) {
+        log.debug("Solicitud de total simulado para caja ID: {}", cajaId);
+        return ResponseEntity.ok(cajaService.obtenerTotalVentasSimuladasCaja(cajaId));
+    }
+
+    @GetMapping("/{cajaId}/total-efectivo-esperado")
+    public ResponseEntity<BigDecimal> obtenerTotalEfectivoEsperadoCaja(@PathVariable Integer cajaId) {
+        log.debug("Solicitud de efectivo esperado para caja ID: {}", cajaId);
+        return ResponseEntity.ok(cajaService.obtenerTotalEfectivoEsperadoCaja(cajaId));
+    }
+
     @GetMapping("/{cajaId}/total-ventas/{medioPago}")
     public ResponseEntity<BigDecimal> obtenerTotalVentasPorMedioPago(
             @PathVariable Integer cajaId,

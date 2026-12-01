@@ -2,12 +2,14 @@ package com.example.proyecto.app.controller;
 
 import com.example.proyecto.app.dto.request.CorreoRequest;
 import com.example.proyecto.app.dto.request.VentaRequest;
+import com.example.proyecto.app.dto.response.CobroPagoResponse;
 import com.example.proyecto.app.dto.response.DetalleVentaResponse;
 import com.example.proyecto.app.dto.response.MensajeResponse;
 import com.example.proyecto.app.dto.response.VentaResponse;
 import com.example.proyecto.app.entity.Venta;
 import com.example.proyecto.app.service.EmailService;
 import com.example.proyecto.app.service.PdfGeneratorService;
+import com.example.proyecto.app.service.VentaPagoService;
 import com.example.proyecto.app.service.VentaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ public class VentaController {
     private final VentaService ventaService;
     private final PdfGeneratorService pdfGeneratorService;
     private final EmailService emailService;
+    private final VentaPagoService ventaPagoService;
 
     // ==============================
     // OPERACIÓN PRINCIPAL: REGISTRAR VENTA
@@ -65,6 +68,22 @@ public class VentaController {
         return ResponseEntity.ok(response);
     }
     
+    // ==============================
+    // PAGOS DE UNA VENTA (RF35)
+    // ==============================
+
+    @GetMapping("/{id}/pagos")
+    public ResponseEntity<List<CobroPagoResponse>> listarPagosVenta(@PathVariable Integer id) {
+        log.debug("Solicitud de pagos de la venta ID: {}", id);
+        return ResponseEntity.ok(ventaPagoService.listarPorVenta(id));
+    }
+
+    @GetMapping("/{id}/pagos/simulados")
+    public ResponseEntity<List<CobroPagoResponse>> listarPagosSimuladosVenta(@PathVariable Integer id) {
+        log.debug("Solicitud de pagos simulados de la venta ID: {}", id);
+        return ResponseEntity.ok(ventaPagoService.listarSimuladosPorVenta(id));
+    }
+
     @DeleteMapping("/cliente/{clienteId}/historial")
     public ResponseEntity<?> limpiarHistorialCliente(@PathVariable Integer clienteId) {
         log.info("Solicitud para limpiar historial del cliente ID: {}", clienteId);

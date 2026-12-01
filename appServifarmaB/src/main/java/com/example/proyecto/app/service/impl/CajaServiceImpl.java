@@ -16,6 +16,7 @@ import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.VentaRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.CajaService;
+import com.example.proyecto.app.service.VentaPagoService;
 
 
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class CajaServiceImpl implements CajaService {
     private final VentaRepository ventaRepository;
     private final CajaMapper cajaMapper;
     private final AuditoriaRegistroService auditoriaRegistroService;
+    private final VentaPagoService ventaPagoService;
  
 
     // ==============================
@@ -104,8 +106,12 @@ public class CajaServiceImpl implements CajaService {
         // 3. Calcular total de ventas (solo ventas completadas)
         BigDecimal totalVentas = ventaRepository.sumTotalByCajaIdAndEstado(caja.getId(), Venta.EstadoVenta.completada);
 
-        // 4. Calcular diferencias
-        BigDecimal diferencia = request.getMontoCierreDeclarado().subtract(totalVentas);
+        // 3.1. Separar los cobros simulados: no suman al efectivo físico esperado.
+        BigDecimal totalSimulado = ventaPagoService.totalSimuladoPorCaja(caja.getId());
+        BigDecimal totalEfectivoEsperado = calcularEfectivoEsperado(caja.getId());
+
+        // 4. Calcular diferencias contra el efectivo físico esperado
+        BigDecimal diferencia = request.getMontoCierreDeclarado().subtract(totalEfectivoEsperado);
 
         // 5. Cerrar la caja
         caja.setFechaCierre(LocalDateTime.now());
@@ -114,8 +120,10 @@ public class CajaServiceImpl implements CajaService {
         caja.setEstado(Caja.EstadoCaja.cerrada);
 
         Caja saved = cajaRepository.save(caja);
-        log.info("Caja cerrada: ID {}, Usuario: {}, Total ventas: {}, Monto declarado: {}, Diferencia: {}",
-                saved.getId(), usuario.getUsuario(), totalVentas, request.getMontoCierreDeclarado(), diferencia);
+        log.info("Caja cerrada: ID {}, Usuario: {}, Total ventas: {}, Simulado: {}, Efectivo esperado: {}, "
+                        + "Monto declarado: {}, Diferencia: {}",
+                saved.getId(), usuario.getUsuario(), totalVentas, totalSimulado, totalEfectivoEsperado,
+                request.getMontoCierreDeclarado(), diferencia);
 
         try {
             auditoriaRegistroService.registrar(
@@ -136,6 +144,8 @@ public class CajaServiceImpl implements CajaService {
                 .fechaCierre(saved.getFechaCierre())
                 .montoApertura(saved.getMontoApertura())
                 .totalVentas(totalVentas)
+                .totalVentasSimuladas(totalSimulado)
+                .totalEfectivoEsperado(totalEfectivoEsperado)
                 .montoDeclarado(request.getMontoCierreDeclarado())
                 .diferencia(diferencia)
                 .usuarioApertura(saved.getUsuarioApertura().getNombreCompleto())
@@ -221,10 +231,43 @@ public class CajaServiceImpl implements CajaService {
     }
 
     @Override
+    public BigDecimal obtenerTotalVentasSimuladasCaja(Integer cajaId) {
+        if (!cajaRepository.existsById(cajaId)) {
+            throw new ResourceNotFoundException("Caja con ID " + cajaId + " no encontrada.");
+        }
+        return ventaPagoService.totalSimuladoPorCaja(cajaId);
+    }
+
+    @Override
+    public BigDecimal obtenerTotalEfectivoEsperadoCaja(Integer cajaId) {
+        if (!cajaRepository.existsById(cajaId)) {
+            throw new ResourceNotFoundException("Caja con ID " + cajaId + " no encontrada.");
+        }
+        return calcularEfectivoEsperado(cajaId);
+    }
+
+    @Override
     public BigDecimal obtenerTotalVentasPorMedioPago(Integer cajaId, Venta.MedioPago medioPago) {
         if (!cajaRepository.existsById(cajaId)) {
             throw new ResourceNotFoundException("Caja con ID " + cajaId + " no encontrada.");
         }
-        throw new UnsupportedOperationException("Método no implementado aún: obtenerTotalVentasPorMedioPago");
+        BigDecimal total = ventaRepository.sumTotalByCajaIdAndMedioPagoAndEstado(
+                cajaId, medioPago, Venta.EstadoVenta.completada);
+        BigDecimal simulado = ventaPagoService.totalSimuladoPorCajaYMedio(cajaId, medioPago);
+        return total.subtract(simulado);
+    }
+
+    /**
+     * Efectivo físico esperado: pagos en efectivo no simulados. Si la caja es
+     * anterior a RF35 (sin filas en venta_pagos), se usa el total histórico por
+     * medio de pago para no romper cierres existentes.
+     */
+    private BigDecimal calcularEfectivoEsperado(Integer cajaId) {
+        BigDecimal porPagos = ventaPagoService.totalEfectivoNoSimuladoPorCaja(cajaId);
+        if (porPagos.compareTo(BigDecimal.ZERO) > 0) {
+            return porPagos;
+        }
+        return ventaRepository.sumTotalByCajaIdAndMedioPagoAndEstado(
+                cajaId, Venta.MedioPago.efectivo, Venta.EstadoVenta.completada);
     }
 }

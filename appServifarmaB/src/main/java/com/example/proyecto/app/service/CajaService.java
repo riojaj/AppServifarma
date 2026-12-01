@@ -120,6 +120,17 @@ public interface CajaService {
     BigDecimal obtenerTotalVentasCaja(Integer cajaId);
 
     /**
+     * Obtiene el total de cobros simulados confirmados de una caja.
+     * No forma parte del efectivo físico esperado.
+     */
+    BigDecimal obtenerTotalVentasSimuladasCaja(Integer cajaId);
+
+    /**
+     * Obtiene el efectivo físico esperado de una caja, excluyendo los pagos simulados.
+     */
+    BigDecimal obtenerTotalEfectivoEsperadoCaja(Integer cajaId);
+
+    /**
      * Obtiene el total de ventas por medio de pago para una caja específica.
      * 
      * @param cajaId ID de la caja.

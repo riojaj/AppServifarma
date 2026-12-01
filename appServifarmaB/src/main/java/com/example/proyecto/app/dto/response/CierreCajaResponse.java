@@ -19,6 +19,8 @@ public class CierreCajaResponse {
     private LocalDateTime fechaCierre;
     private BigDecimal montoApertura;
     private BigDecimal totalVentas;
+    private BigDecimal totalVentasSimuladas;
+    private BigDecimal totalEfectivoEsperado;
     private BigDecimal montoDeclarado;
     private BigDecimal diferencia;
     private String usuarioApertura;

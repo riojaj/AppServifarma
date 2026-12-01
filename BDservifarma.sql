@@ -722,3 +722,79 @@ SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
 SET @sql = IF(@i = 0, 'CREATE INDEX idx_sr_producto_fecha ON sugerencias_reposicion(producto_id, fecha)', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- ============================================================
+-- RF35: PAGOS DE VENTA (venta_pagos) Y PASARELA DE PAGOS SIMULADA
+-- Script idempotente para BD nuevas y ya creadas.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS venta_pagos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    venta_id INT NULL,
+    carrito_id VARCHAR(100) NULL,
+    medio_pago ENUM('efectivo', 'tarjeta', 'transferencia', 'yape') NOT NULL,
+    monto DECIMAL(10,2) NOT NULL,
+    estado ENUM('PENDIENTE', 'CONFIRMADO', 'RECHAZADO', 'EXPIRADO') NOT NULL DEFAULT 'PENDIENTE',
+    es_simulado BOOLEAN NOT NULL DEFAULT FALSE,
+    codigo_operacion VARCHAR(50) NULL,
+    qr_payload TEXT NULL,
+    codigo_autorizacion VARCHAR(50) NULL,
+    marca_tarjeta VARCHAR(30) NULL,
+    ultimos4 VARCHAR(4) NULL,
+    fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_expiracion DATETIME NULL,
+    fecha_confirmacion DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_venta_pagos_venta FOREIGN KEY (venta_id) REFERENCES ventas(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Migracion idempotente para venta_pagos ya existentes (sin DROP INDEX).
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND COLUMN_NAME = 'es_simulado');
+SET @sql = IF(@c = 0, 'ALTER TABLE venta_pagos ADD COLUMN es_simulado BOOLEAN NOT NULL DEFAULT FALSE', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND COLUMN_NAME = 'estado');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE venta_pagos ADD COLUMN estado ENUM(''PENDIENTE'', ''CONFIRMADO'', ''RECHAZADO'', ''EXPIRADO'') NOT NULL DEFAULT ''PENDIENTE''',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND COLUMN_NAME = 'carrito_id');
+SET @sql = IF(@c = 0, 'ALTER TABLE venta_pagos ADD COLUMN carrito_id VARCHAR(100) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND INDEX_NAME = 'idx_venta_pagos_venta');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_venta_pagos_venta ON venta_pagos(venta_id)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND INDEX_NAME = 'idx_venta_pagos_estado');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_venta_pagos_estado ON venta_pagos(estado)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND INDEX_NAME = 'idx_venta_pagos_carrito');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_venta_pagos_carrito ON venta_pagos(carrito_id)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos' AND INDEX_NAME = 'idx_venta_pagos_simulado');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_venta_pagos_simulado ON venta_pagos(es_simulado)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Parametros de la pasarela simulada (valores iniciales)
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'pagos_modo_simulacion', 'false', 'Activa la pasarela de pagos simulada (solo desarrollo/demostracion)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'pagos_modo_simulacion');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'pagos_simulacion_expira_segundos', '120', 'Segundos de vigencia de un cobro simulado antes de expirar'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'pagos_simulacion_expira_segundos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'pagos_simulacion_confirmacion_automatica', 'false', 'Confirma automaticamente los cobros simulados al iniciarlos'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'pagos_simulacion_confirmacion_automatica');
+

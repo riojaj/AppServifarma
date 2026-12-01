@@ -210,7 +210,7 @@
           <!-- ===== DATOS DE PAGO ===== -->
           <div class="mb-3">
             <label class="form-label fw-semibold required">Medio de Pago *</label>
-            <select class="form-select shadow-sm" formControlName="medioPago">
+            <select class="form-select shadow-sm" formControlName="medioPago" (change)="onMedioPagoChange()">
               <option value="">Selecciona...</option>
               <option value="efectivo">Efectivo</option>
               <option value="tarjeta">Tarjeta</option>
@@ -219,7 +219,140 @@
             </select>
             <div class="invalid-feedback"
               *ngIf="formRegistro.get('medioPago')?.invalid && formRegistro.get('medioPago')?.touched">
-              Selecciona un método de pago.
+              Selecciona un mǸtodo de pago.
+            </div>
+          </div>
+
+          <!-- ===== PASARELA DE PAGOS SIMULADA (RF35) ===== -->
+          <div *ngIf="modoSimulacion && esMedioNoEfectivo(formRegistro.value.medioPago) && total > 0"
+            class="pago-simulado-card mt-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="pago-simulado-icono">
+                  <i class="bi" [ngClass]="getIconoMedioPago(formRegistro.value.medioPago)"></i>
+                </span>
+                <div>
+                  <div class="fw-semibold">Cobro simulado · {{ formRegistro.value.medioPago | titlecase }}</div>
+                  <div class="text-muted small">Pasarela de pruebas: no se realizan cargos reales</div>
+                </div>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge badge-simulado rounded-pill">SIMULADO</span>
+                <span *ngIf="cobro" class="badge rounded-pill"
+                  [ngClass]="getEstadoCobroBadge(cobro.estado)">{{ getEstadoCobroTexto(cobro.estado) }}</span>
+              </div>
+            </div>
+
+            <div *ngIf="procesandoCobro && !cobro" class="text-center py-3 text-muted">
+              <span class="spinner-border spinner-border-sm me-2"></span>Iniciando cobro simulado...
+            </div>
+
+            <div *ngIf="cobroError" class="alert alert-danger py-2 small mb-2">
+              <i class="bi bi-exclamation-triangle me-1"></i>{{ cobroError }}
+            </div>
+
+            <ng-container *ngIf="cobro as c">
+              <div class="row g-3 align-items-center">
+                <div class="col-md-5">
+                  <div *ngIf="c.medioPago === 'tarjeta'" class="pago-terminal">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                      <span class="pago-terminal-marca">{{ c.marcaTarjeta || 'TARJETA' }}</span>
+                      <i class="bi bi-wifi"></i>
+                    </div>
+                    <div class="pago-terminal-numero">**** **** **** {{ c.ultimos4 || '0000' }}</div>
+                    <div class="d-flex justify-content-between align-items-end mt-3">
+                      <div>
+                        <div class="pago-terminal-label">AUTORIZACIÓN</div>
+                        <div class="fw-semibold">{{ c.codigoAutorizacion || '---' }}</div>
+                      </div>
+                      <div class="text-end">
+                        <div class="pago-terminal-label">MONTO</div>
+                        <div class="fw-bold">S/ {{ c.monto | number:'1.2-2' }}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div *ngIf="c.medioPago !== 'tarjeta'" class="text-center">
+                    <div class="pago-qr-marco">
+                      <svg viewBox="0 0 25 25" class="pago-qr-svg" shape-rendering="crispEdges" role="img"
+                        aria-label="Código QR simulado">
+                        <rect width="25" height="25" fill="#ffffff"></rect>
+                        <ng-container *ngFor="let fila of qrMatriz; let y = index">
+                          <rect *ngFor="let celda of fila; let x = index" [attr.x]="x" [attr.y]="y" width="1"
+                            height="1" [attr.fill]="celda ? '#0f172a' : '#ffffff'"></rect>
+                        </ng-container>
+                      </svg>
+                    </div>
+                    <div class="small text-muted mt-2">Escanea el QR o usa el código de operación</div>
+                  </div>
+                </div>
+
+                <div class="col-md-7">
+                  <div class="pago-info">
+                    <div class="d-flex justify-content-between align-items-center py-1">
+                      <span class="text-muted small">Monto a cobrar</span>
+                      <span class="fw-bold">S/ {{ c.monto | number:'1.2-2' }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center py-1" *ngIf="c.codigoOperacion">
+                      <span class="text-muted small">Código de operación</span>
+                      <span class="fw-semibold">{{ c.codigoOperacion }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center py-1">
+                      <span class="text-muted small">Estado del cobro</span>
+                      <span class="badge rounded-pill"
+                        [ngClass]="getEstadoCobroBadge(c.estado)">{{ getEstadoCobroTexto(c.estado) }}</span>
+                    </div>
+
+                    <div *ngIf="c.estado === 'PENDIENTE'" class="pago-contador mt-2">
+                      <i class="bi bi-hourglass-split me-1"></i>
+                      Expira en <strong>{{ tiempoCobroFormateado() }}</strong>
+                    </div>
+
+                    <div *ngIf="c.estado === 'CONFIRMADO'" class="alert alert-success py-2 small mt-2 mb-0">
+                      <i class="bi bi-check-circle-fill me-1"></i>
+                      Cobro confirmado. Ya puedes registrar la venta.
+                    </div>
+                    <div *ngIf="c.estado === 'RECHAZADO'" class="alert alert-danger py-2 small mt-2 mb-0">
+                      <i class="bi bi-x-circle-fill me-1"></i>
+                      Cobro rechazado. Genera un nuevo cobro para continuar.
+                    </div>
+                    <div *ngIf="c.estado === 'EXPIRADO'" class="alert alert-secondary py-2 small mt-2 mb-0">
+                      <i class="bi bi-clock-history me-1"></i>
+                      El cobro expiró. Genera uno nuevo para continuar.
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mt-2" *ngIf="c.estado === 'PENDIENTE'">
+                      <button type="button" class="btn btn-success btn-sm rounded-pill"
+                        (click)="confirmarCobroSimulado()" [disabled]="procesandoCobro">
+                        <span *ngIf="procesandoCobro" class="spinner-border spinner-border-sm me-1"></span>
+                        <i class="bi bi-check2-circle me-1" *ngIf="!procesandoCobro"></i>
+                        Simular confirmación
+                      </button>
+                      <button type="button" class="btn btn-outline-danger btn-sm rounded-pill"
+                        (click)="rechazarCobroSimulado()" [disabled]="procesandoCobro">
+                        <i class="bi bi-x-circle me-1"></i> Simular rechazo
+                      </button>
+                      <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill"
+                        (click)="cancelarCobroSimulado()" [disabled]="procesandoCobro">
+                        Cancelar cobro
+                      </button>
+                    </div>
+
+                    <div class="mt-2" *ngIf="c.estado === 'RECHAZADO' || c.estado === 'EXPIRADO'">
+                      <button type="button" class="btn btn-primary btn-sm rounded-pill" (click)="reintentarCobro()">
+                        <i class="bi bi-arrow-repeat me-1"></i> Generar nuevo cobro
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+
+            <div *ngIf="!cobro && !procesandoCobro" class="pago-simulado-vacio">
+              <span><i class="bi bi-info-circle me-1"></i>No hay un cobro activo. Genera uno para continuar.</span>
+              <button type="button" class="btn btn-outline-primary btn-sm rounded-pill" (click)="reintentarCobro()">
+                <i class="bi bi-qr-code me-1"></i> Generar cobro
+              </button>
             </div>
           </div>
         </form>
@@ -286,11 +419,15 @@
           <button type="button" class="btn btn-outline-secondary rounded-pill px-4" [disabled]="enviandoRegistro"
             (click)="cerrarModalRegistro()">Cancelar</button>
           <button type="button" class="btn btn-primary rounded-pill px-4" (click)="registrarVenta()"
-            [disabled]="enviandoRegistro || carrito.length === 0">
+            [disabled]="enviandoRegistro || carrito.length === 0 || !puedeRegistrarVenta()">
             <span *ngIf="enviandoRegistro" class="spinner-border spinner-border-sm me-1"></span>
             <i class="bi bi-check-circle me-1" *ngIf="!enviandoRegistro"></i>
             {{ enviandoRegistro ? 'Registrando...' : 'Registrar Venta' }}
           </button>
+        </div>
+        <div *ngIf="requiereCobroSimulado() && !puedeRegistrarVenta()" class="alert alert-info py-2 small mt-3 mb-0">
+          <i class="bi bi-shield-lock me-1"></i>
+          Confirma el cobro simulado para habilitar el registro de la venta.
         </div>
       </div>
     </div>
@@ -506,7 +643,45 @@
           </div>
         </div>
 
-        <div class="d-flex justify-content-end gap-2 mt-3">
+          <hr>
+          <div class="d-flex justify-content-between align-items-center">
+            <h6 class="fw-semibold mb-0">Pagos registrados</h6>
+            <span *ngIf="cargandoPagos" class="spinner-border spinner-border-sm text-primary"></span>
+          </div>
+          <div *ngIf="!cargandoPagos && pagosVenta.length === 0" class="text-muted small mt-2">
+            Esta venta no tiene pagos detallados registrados.
+          </div>
+          <div class="table-responsive mt-2" *ngIf="!cargandoPagos && pagosVenta.length > 0">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Medio</th>
+                  <th>Código</th>
+                  <th>Monto</th>
+                  <th>Estado</th>
+                  <th>Origen</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let pago of pagosVenta">
+                  <td class="text-capitalize">{{ pago.medioPago }}</td>
+                  <td class="small">{{ pago.codigoOperacion || pago.codigoAutorizacion || '-' }}</td>
+                  <td>S/ {{ pago.monto | number:'1.2-2' }}</td>
+                  <td>
+                    <span class="badge rounded-pill" [ngClass]="getEstadoCobroBadge(pago.estado)">
+                      {{ getEstadoCobroTexto(pago.estado) }}
+                    </span>
+                  </td>
+                  <td>
+                    <span *ngIf="pago.esSimulado" class="badge badge-simulado rounded-pill">SIMULADO</span>
+                    <span *ngIf="!pago.esSimulado" class="badge text-bg-light rounded-pill">REAL</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2 mt-3">
           <button type="button" class="btn btn-outline-secondary rounded-pill px-4"
             (click)="cerrarModalDetalle()">Cerrar</button>
         </div>

@@ -361,3 +361,129 @@ body {
     max-width: 95%;
   }
 }
+/* ============================================================
+   PASARELA DE PAGOS SIMULADA (RF35)
+   ============================================================ */
+.pago-simulado-card {
+  border: 1px solid #99f6e4;
+  border-radius: 1rem;
+  padding: 1rem;
+  background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 55%);
+  box-shadow: 0 8px 20px -12px rgba(13, 148, 136, 0.45);
+}
+
+.pago-simulado-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #14b8a6, #0f766e);
+  box-shadow: 0 6px 14px -6px rgba(13, 148, 136, 0.6);
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.badge-simulado {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.4rem 0.7rem;
+}
+
+.pago-qr-marco {
+  display: inline-flex;
+  padding: 0.6rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  box-shadow: 0 10px 24px -14px rgba(15, 23, 42, 0.4);
+}
+
+.pago-qr-svg {
+  width: 170px;
+  height: 170px;
+  display: block;
+}
+
+.pago-info {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.9rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.pago-contador {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pago-terminal {
+  padding: 1rem;
+  border-radius: 1rem;
+  color: #f8fafc;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(45, 212, 191, 0.45), transparent 55%),
+    linear-gradient(135deg, #0f172a, #134e4a);
+  box-shadow: 0 14px 30px -18px rgba(15, 23, 42, 0.8);
+}
+
+.pago-terminal-marca {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-size: 0.8rem;
+  color: #5eead4;
+}
+
+.pago-terminal-numero {
+  font-family: 'Courier New', monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.16em;
+}
+
+.pago-terminal-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: #94a3b8;
+}
+
+.pago-simulado-vacio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  border: 1px dashed #99f6e4;
+  color: #0f766e;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 767.98px) {
+  .pago-qr-svg {
+    width: 150px;
+    height: 150px;
+  }
+
+  .pago-simulado-card {
+    padding: 0.85rem;
+  }
+
+  .pago-simulado-vacio {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+}

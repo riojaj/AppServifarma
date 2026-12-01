@@ -12,6 +12,7 @@ import com.example.proyecto.app.exception.ParametroInvalidoException;
 import com.example.proyecto.app.repository.DetalleVentaRepository;
 import com.example.proyecto.app.repository.VentaRepository;
 import com.example.proyecto.app.service.EstadisticaService;
+import com.example.proyecto.app.service.VentaPagoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,8 @@ public class EstadisticaServiceImpl implements EstadisticaService {
     private final VentaRepository ventaRepository;
 
     private final DetalleVentaRepository detalleVentaRepository;
+
+    private final VentaPagoService ventaPagoService;
 
     // ==============================
     // RESÚMENES PARA DASHBOARD
@@ -136,6 +139,18 @@ public class EstadisticaServiceImpl implements EstadisticaService {
         return obtenerDistribucionMediosPago(inicio, fin);
     }
 
+    @Override
+    public List<Object[]> obtenerDistribucionMediosPagoSimulados(LocalDateTime inicio, LocalDateTime fin) {
+        log.debug("Obteniendo distribución de pagos simulados entre {} y {}", inicio, fin);
+        return ventaPagoService.distribucionSimuladaPorMedioPago(inicio, fin);
+    }
+
+    @Override
+    public BigDecimal obtenerTotalPagosSimulados(LocalDateTime inicio, LocalDateTime fin) {
+        log.debug("Calculando total de pagos simulados entre {} y {}", inicio, fin);
+        return ventaPagoService.totalSimuladoPorPeriodo(inicio, fin);
+    }
+
     // ==============================
     // TENDENCIAS POR HORA Y DÍA
     // ==============================
@@ -228,6 +243,11 @@ public class EstadisticaServiceImpl implements EstadisticaService {
         List<DistribucionPagoProjection> mediosPago =
                 ventaRepository.findDistribucionMediosPagoAnalisis(inicioActual, finActual);
 
+        List<Object[]> pagosSimulados = ventaPagoService.distribucionSimuladaPorMedioPago(
+                inicioActual, finActual);
+        BigDecimal totalPagosSimulados = ventaPagoService.totalSimuladoPorPeriodo(
+                inicioActual, finActual);
+
         return AnalisisEstadisticasResponse.builder()
                 .fechaInicio(inicio.toString())
                 .fechaFin(fin.toString())
@@ -253,6 +273,8 @@ public class EstadisticaServiceImpl implements EstadisticaService {
                 .topCategorias(mapearCategorias(detalleVentaRepository.findTopCategoriasAnalisis(
                         inicioActual, finActual, 5)))
                 .distribucionMediosPago(mapearMediosPago(mediosPago, totalVentas))
+                .pagosSimulados(mapearPagosSimulados(pagosSimulados, totalPagosSimulados))
+                .totalPagosSimulados(redondear(totalPagosSimulados))
                 .ventasPorVendedor(mapearAgrupacion(
                         ventaRepository.findVentasPorVendedorAnalisis(inicioActual, finActual)))
                 .build();
@@ -357,6 +379,36 @@ public class EstadisticaServiceImpl implements EstadisticaService {
                             .medioPago(item.getMedioPago())
                             .total(total)
                             .transacciones(item.getTransacciones() == null ? 0L : item.getTransacciones())
+                            .porcentaje(porcentaje)
+                            .build();
+                })
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Mapea la distribución de pagos simulados. Se etiqueta cada fila como SIMULADO
+     * y se calcula su porcentaje solo sobre el total simulado, no sobre las ventas reales.
+     */
+    private List<AnalisisEstadisticasResponse.MedioPagoVenta> mapearPagosSimulados(
+            List<Object[]> items, BigDecimal totalSimulado) {
+        if (items == null) {
+            return Collections.emptyList();
+        }
+        BigDecimal base = totalSimulado == null ? BigDecimal.ZERO : totalSimulado;
+        boolean conBase = base.compareTo(BigDecimal.ZERO) > 0;
+        return items.stream()
+                .map(item -> {
+                    String medio = item[0] == null ? "SIMULADO" : String.valueOf(item[0]);
+                    BigDecimal total = redondear((BigDecimal) item[1]);
+                    Long transacciones = item[2] == null ? 0L : ((Number) item[2]).longValue();
+                    BigDecimal porcentaje = conBase
+                            ? total.multiply(BigDecimal.valueOf(100))
+                            .divide(base, 2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO;
+                    return AnalisisEstadisticasResponse.MedioPagoVenta.builder()
+                            .medioPago("SIMULADO - " + medio)
+                            .total(total)
+                            .transacciones(transacciones)
                             .porcentaje(porcentaje)
                             .build();
                 })

@@ -52,6 +52,13 @@ public class AnalisisEstadisticasResponse {
 
     private List<MedioPagoVenta> distribucionMediosPago;
 
+    /**
+     * Pagos simulados, mostrados siempre por separado y etiquetados como SIMULADO.
+     */
+    private List<MedioPagoVenta> pagosSimulados;
+
+    private BigDecimal totalPagosSimulados;
+
     private List<AgrupacionVenta> ventasPorVendedor;
 
     @Data

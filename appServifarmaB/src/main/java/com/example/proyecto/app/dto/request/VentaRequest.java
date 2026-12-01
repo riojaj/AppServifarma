@@ -23,11 +23,19 @@ public class VentaRequest {
     // Opcional: puede ser null para ventas sin cliente registrado
     private Integer clienteId;
 
-    @NotNull(message = "El medio de pago es obligatorio")
+    // Opcional si se envían varios pagos en "pagos"; obligatorio en el flujo de un solo pago.
     private Venta.MedioPago medioPago;
 
     @Size(max = 50, message = "El código de autorización no puede exceder los 50 caracteres")
     private String codigoAutorizacion; // Opcional, para YAPE, transferencias, etc.
+
+    /**
+     * Pagos de la venta (RF35). Si se informa, se valida que la suma sea exacta,
+     * que el vuelto solo provenga de efectivo y que los pagos no efectivos
+     * estén CONFIRMADOS.
+     */
+    @Valid
+    private List<PagoVentaRequest> pagos;
 
     @NotNull(message = "La venta debe tener al menos un producto")
     @Size(min = 1, message = "La venta debe tener al menos un producto")

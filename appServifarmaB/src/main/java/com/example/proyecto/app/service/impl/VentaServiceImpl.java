@@ -1,7 +1,9 @@
 package com.example.proyecto.app.service.impl;
 
 import com.example.proyecto.app.dto.request.DetalleVentaRequest;
+import com.example.proyecto.app.dto.request.PagoVentaRequest;
 import com.example.proyecto.app.dto.request.VentaRequest;
+import com.example.proyecto.app.dto.response.CobroPagoResponse;
 import com.example.proyecto.app.dto.response.DetalleVentaResponse;
 import com.example.proyecto.app.dto.response.VentaResponse;
 import com.example.proyecto.app.entity.*;
@@ -11,6 +13,8 @@ import com.example.proyecto.app.mapper.VentaMapper;
 import com.example.proyecto.app.repository.*;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.InventarioService;
+import com.example.proyecto.app.service.PasarelaPagoService;
+import com.example.proyecto.app.service.VentaPagoService;
 import com.example.proyecto.app.service.VentaService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -41,6 +45,8 @@ public class VentaServiceImpl implements VentaService {
     private final VentaMapper ventaMapper;
     private final DetalleVentaMapper detalleVentaMapper;
     private final AuditoriaRegistroService auditoriaRegistroService;
+    private final PasarelaPagoService pasarelaPagoService;
+    private final VentaPagoService ventaPagoService;
 
     // ==============================
     // OPERACIÓN PRINCIPAL: REGISTRAR VENTA
@@ -71,12 +77,24 @@ public class VentaServiceImpl implements VentaService {
             throw new ParametroInvalidoException("La venta debe tener al menos un producto.");
         }
 
+        // 4.1. Resolver el medio de pago de cabecera (un solo pago o pagos RF35)
+        List<PagoVentaRequest> pagos = request.getPagos();
+        if ((pagos == null || pagos.isEmpty()) && request.getMedioPago() == null) {
+            throw new ParametroInvalidoException("El medio de pago es obligatorio.");
+        }
+        Venta.MedioPago medioPagoCabecera = request.getMedioPago() != null
+                ? request.getMedioPago()
+                : pagos.get(0).getMedioPago();
+        if (medioPagoCabecera == null) {
+            throw new ParametroInvalidoException("El medio de pago es obligatorio.");
+        }
+
         // 5. Crear la venta (cabecera)
         Venta venta = Venta.builder()
                 .fecha(LocalDateTime.now())
                 .usuario(usuario)
                 .cliente(cliente)
-                .medioPago(request.getMedioPago())
+                .medioPago(medioPagoCabecera)
                 .codigoAutorizacion(request.getCodigoAutorizacion())
                 .caja(caja)
                 .estado(Venta.EstadoVenta.completada)
@@ -123,6 +141,9 @@ public class VentaServiceImpl implements VentaService {
             detallesGuardados.add(detalle);
         }
 
+        // 6.1. Validar los pagos de la venta (RF35)
+        validarPagos(request, totalVenta, savedVenta.getId());
+
         // 7. Guardar todos los detalles de una vez
         detalleVentaRepository.saveAll(detallesGuardados);
         log.debug("Se guardaron {} detalles para la venta ID: {}", detallesGuardados.size(), savedVenta.getId());
@@ -141,6 +162,9 @@ public class VentaServiceImpl implements VentaService {
             );
         }
 
+        // 10. Registrar los pagos de la venta (RF35)
+        registrarPagos(ventaFinal, request, totalVenta);
+
         log.info("Venta registrada exitosamente. ID: {}, Total: {}", ventaFinal.getId(), totalVenta);
 
         // ==============================================================
@@ -154,7 +178,7 @@ public class VentaServiceImpl implements VentaService {
                     totalVenta,
                     usuario.getUsuario(),
                     clienteInfo,
-                    request.getMedioPago().name()
+                    medioPagoCabecera.name()
             );
             
             // Llamamos a nuestro nuevo método de auditoría
@@ -354,6 +378,153 @@ public class VentaServiceImpl implements VentaService {
 
         } catch (Exception e) {
             log.error("Error al registrar evento de auditoría para eliminación de ventas: {}", e.getMessage());
+        }
+    }
+
+    // ==============================
+    // PAGOS DE LA VENTA (RF35)
+    // ==============================
+
+    /**
+     * Valida los pagos de la venta: suma exacta sin tolerancia, vuelto solo en
+     * efectivo y todos los pagos no efectivos en estado CONFIRMADO.
+     */
+    private void validarPagos(VentaRequest request, BigDecimal total, Integer ventaId) {
+        List<PagoVentaRequest> pagos = request.getPagos();
+        if (pagos == null || pagos.isEmpty()) {
+            // Flujo legado de un solo pago: no se permite saltarse la pasarela si está activa.
+            if (pasarelaPagoService.modoSimulacionActivo()
+                    && request.getMedioPago() != Venta.MedioPago.efectivo) {
+                throw new ParametroInvalidoException(
+                        "Con la pasarela simulada activa, los pagos no efectivos deben "
+                                + "iniciarse y confirmarse mediante /api/pagos-simulados.");
+            }
+            return;
+        }
+
+        BigDecimal totalNoEfectivo = BigDecimal.ZERO;
+        BigDecimal totalEfectivo = BigDecimal.ZERO;
+
+        for (PagoVentaRequest pago : pagos) {
+            if (pago == null || pago.getMedioPago() == null) {
+                throw new ParametroInvalidoException("Todos los pagos deben indicar un medio de pago.");
+            }
+            if (pago.getMonto() == null || pago.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ParametroInvalidoException("Todos los pagos deben tener un monto mayor a cero.");
+            }
+
+            if (pago.getMedioPago() == Venta.MedioPago.efectivo) {
+                totalEfectivo = totalEfectivo.add(pago.getMonto());
+                continue;
+            }
+
+            totalNoEfectivo = totalNoEfectivo.add(pago.getMonto());
+
+            if (pago.getCobroId() != null) {
+                CobroPagoResponse cobro = pasarelaPagoService.consultarEstado(pago.getCobroId());
+                if (cobro.getEstado() != VentaPago.EstadoPago.CONFIRMADO) {
+                    throw new ParametroInvalidoException(
+                            "El cobro " + pago.getCobroId() + " no está CONFIRMADO (estado "
+                                    + cobro.getEstado() + ").");
+                }
+                if (cobro.getMonto() == null || cobro.getMonto().compareTo(pago.getMonto()) != 0) {
+                    throw new ParametroInvalidoException(
+                            "El monto del cobro " + pago.getCobroId() + " no coincide con el pago informado.");
+                }
+                if (cobro.getMedioPago() != pago.getMedioPago()) {
+                    throw new ParametroInvalidoException(
+                            "El medio de pago del cobro " + pago.getCobroId() + " no coincide con el pago informado.");
+                }
+                if (cobro.getVentaId() != null && !cobro.getVentaId().equals(ventaId)) {
+                    throw new DuplicadoException(
+                            "El cobro " + pago.getCobroId() + " ya fue utilizado en otra venta (idempotencia).");
+                }
+            } else if (pasarelaPagoService.modoSimulacionActivo()) {
+                throw new ParametroInvalidoException(
+                        "El pago " + pago.getMedioPago() + " debe estar CONFIRMADO por la pasarela simulada "
+                                + "(indique cobroId).");
+            }
+        }
+
+        if (totalNoEfectivo.compareTo(total) > 0) {
+            throw new ParametroInvalidoException(
+                    "Los pagos no efectivos no pueden superar el total de la venta (el vuelto solo es en efectivo).");
+        }
+
+        BigDecimal totalPagado = totalNoEfectivo.add(totalEfectivo);
+        if (totalEfectivo.compareTo(BigDecimal.ZERO) == 0) {
+            if (totalPagado.compareTo(total) != 0) {
+                throw new ParametroInvalidoException(
+                        "La suma de los pagos debe ser exactamente igual al total de la venta.");
+            }
+        } else if (totalPagado.compareTo(total) < 0) {
+            throw new ParametroInvalidoException(
+                    "La suma de los pagos no cubre el total de la venta.");
+        }
+    }
+
+    /**
+     * Persiste los pagos de la venta. Los cobros simulados confirmados se vinculan;
+     * el efectivo y los pagos manuales no simulados se registran como CONFIRMADO.
+     */
+    private void registrarPagos(Venta venta, VentaRequest request, BigDecimal total) {
+        List<PagoVentaRequest> pagos = request.getPagos();
+        LocalDateTime ahora = LocalDateTime.now();
+
+        if (pagos == null || pagos.isEmpty()) {
+            VentaPago pago = VentaPago.builder()
+                    .venta(venta)
+                    .medioPago(request.getMedioPago())
+                    .monto(total)
+                    .estado(VentaPago.EstadoPago.CONFIRMADO)
+                    .esSimulado(false)
+                    .codigoAutorizacion(request.getCodigoAutorizacion())
+                    .fechaCreacion(ahora)
+                    .fechaConfirmacion(ahora)
+                    .build();
+            ventaPagoService.guardar(pago);
+            return;
+        }
+
+        BigDecimal totalNoEfectivo = pagos.stream()
+                .filter(p -> p.getMedioPago() != Venta.MedioPago.efectivo)
+                .map(PagoVentaRequest::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal restanteEfectivo = total.subtract(totalNoEfectivo);
+
+        for (PagoVentaRequest pago : pagos) {
+            if (pago.getMedioPago() == Venta.MedioPago.efectivo) {
+                BigDecimal aplicado = pago.getMonto().min(restanteEfectivo);
+                if (aplicado.compareTo(BigDecimal.ZERO) <= 0) {
+                    continue;
+                }
+                restanteEfectivo = restanteEfectivo.subtract(aplicado);
+                ventaPagoService.guardar(VentaPago.builder()
+                        .venta(venta)
+                        .medioPago(Venta.MedioPago.efectivo)
+                        .monto(aplicado)
+                        .estado(VentaPago.EstadoPago.CONFIRMADO)
+                        .esSimulado(false)
+                        .fechaCreacion(ahora)
+                        .fechaConfirmacion(ahora)
+                        .build());
+                continue;
+            }
+
+            if (pago.getCobroId() != null) {
+                ventaPagoService.vincularCobroAVenta(pago.getCobroId(), venta);
+            } else {
+                ventaPagoService.guardar(VentaPago.builder()
+                        .venta(venta)
+                        .medioPago(pago.getMedioPago())
+                        .monto(pago.getMonto())
+                        .estado(VentaPago.EstadoPago.CONFIRMADO)
+                        .esSimulado(false)
+                        .codigoAutorizacion(pago.getCodigoAutorizacion())
+                        .fechaCreacion(ahora)
+                        .fechaConfirmacion(ahora)
+                        .build());
+            }
         }
     }
 }

@@ -101,6 +101,19 @@ public class EstadisticaController {
         return ResponseEntity.ok(estadisticaService.obtenerDistribucionMediosPagoDiario());
     }
 
+    @GetMapping("/distribucion-pagos/simulados")
+    @Operation(summary = "Obtiene la distribución de pagos SIMULADOS por medio de pago en un rango de fechas")
+    public ResponseEntity<List<Object[]>> obtenerDistribucionMediosPagoSimulados(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
+
+        LocalDateTime inicioDateTime = inicio.atStartOfDay();
+        LocalDateTime finDateTime = fin.atTime(LocalTime.MAX);
+        log.debug("Solicitud de distribución de pagos simulados entre {} y {}", inicioDateTime, finDateTime);
+        return ResponseEntity.ok(estadisticaService.obtenerDistribucionMediosPagoSimulados(
+                inicioDateTime, finDateTime));
+    }
+
     // ==============================
     // TENDENCIAS POR HORA Y DÍA
     // ==============================

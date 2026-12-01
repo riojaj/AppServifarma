@@ -3,12 +3,13 @@ import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { VentaService } from '../../../core/services/venta';
+import { PasarelaPagoService } from '../../../core/services/pasarela-pago';
 import { ProductoService } from '../../../core/services/producto';
 import { ClienteService } from '../../../core/services/cliente';
 import { ReniecService, ReniecResponse } from '../../../core/services/reniec';
 import { AuthService } from '../../../core/auth';
 import { CajaService } from '../../../core/services/caja';
-import { Venta, VentaRequest, DetalleVentaRequest } from '../../../core/models/venta.model';
+import { Venta, VentaRequest, DetalleVentaRequest, CobroPago, PagoVentaRequest, MedioPago } from '../../../core/models/venta.model';
 import { Producto } from '../../../core/models/producto.model';
 import { Cliente } from '../../../core/models/cliente.model';
 import { environment } from '../../../../environments/environment';
@@ -70,6 +71,21 @@ export class ListarComponent implements OnInit {
   enviandoRegistro: boolean = false;
   errorRegistro: string = '';
 
+  // ======== PASARELA DE PAGOS SIMULADA (RF35) ========
+  modoSimulacion: boolean = false;
+  modoSimulacionDetectado: boolean = false;
+  procesandoCobro: boolean = false;
+  consultandoCobro: boolean = false;
+  cobro: CobroPago | null = null;
+  cobroError: string = '';
+  qrMatriz: boolean[][] = [];
+  segundosRestantes: number = 0;
+  private temporizadorCobro: any = null;
+  private sincronizacionCobro: any = null;
+  private carritoId: string = '';
+  private ticksCobro: number = 0;
+  private secuenciaCobro: number = 0;
+
   // ======== CAMPOS DE CLIENTE ========
   dniBusqueda: string = '';
   clienteEncontrado: Cliente | null = null;
@@ -85,6 +101,8 @@ export class ListarComponent implements OnInit {
   // ======== MODAL DE DETALLE ========
   modalDetalleAbierto: boolean = false;
   ventaSeleccionada: Venta | null = null;
+  pagosVenta: CobroPago[] = [];
+  cargandoPagos: boolean = false;
 
   // ======== MODAL DE OPCIONES DE BOLETA ========
   modalBoletaAbierto: boolean = false;
@@ -104,6 +122,7 @@ export class ListarComponent implements OnInit {
 
   constructor(
     private ventaService: VentaService,
+    private pasarelaPagoService: PasarelaPagoService,
     private productoService: ProductoService,
     private clienteService: ClienteService,
     private reniecService: ReniecService,
@@ -245,13 +264,28 @@ export class ListarComponent implements OnInit {
     this.datosDesdeReniec = false;
     this.cajaId = null;
 
+    this.detenerTemporizadorCobro();
+    this.cobro = null;
+    this.qrMatriz = [];
+    this.segundosRestantes = 0;
+    this.cobroError = '';
+    this.procesandoCobro = false;
+    this.consultandoCobro = false;
+    this.modoSimulacion = false;
+    this.modoSimulacionDetectado = false;
+    this.carritoId = this.generarCarritoId();
+
     this.cargarCajaAbierta();
     this.modalRegistroAbierto = true;
+    this.detectarModoPagoSimulado();
     this.cdr.detectChanges();
   }
 
   cerrarModalRegistro(): void {
     if (this.enviandoRegistro) return;
+    this.secuenciaCobro++;
+    this.cancelarCobroPendiente();
+    this.detenerTemporizadorCobro();
     this.modalRegistroAbierto = false;
     this.enviandoRegistro = false;
     this.cdr.detectChanges();
@@ -497,6 +531,376 @@ export class ListarComponent implements OnInit {
 
   calcularTotal(): void {
     this.total = this.carrito.reduce((sum, item) => sum + (item.cantidad * item.precio), 0);
+    this.programarSincronizacionCobro();
+  }
+
+  // ============================================================
+  // PASARELA DE PAGOS SIMULADA (RF35)
+  // ============================================================
+  onMedioPagoChange(): void {
+    this.programarSincronizacionCobro();
+  }
+
+  esMedioNoEfectivo(medio?: string | null): boolean {
+    return medio === 'yape' || medio === 'transferencia' || medio === 'tarjeta';
+  }
+
+  requiereCobroSimulado(): boolean {
+    return this.modoSimulacion
+      && this.esMedioNoEfectivo(this.formRegistro.value.medioPago)
+      && this.total > 0;
+  }
+
+  puedeRegistrarVenta(): boolean {
+    if (!this.requiereCobroSimulado()) return true;
+    if (!this.cobro || this.cobro.estado !== 'CONFIRMADO') return false;
+    const medio = this.formRegistro.value.medioPago as MedioPago;
+    return this.cobro.medioPago === medio
+      && Math.abs(Number(this.cobro.monto) - this.montoCobro()) < 0.005;
+  }
+
+  private generarCarritoId(): string {
+    const azar = Math.random().toString(36).slice(2, 10);
+    return `pos-${Date.now()}-${azar}`;
+  }
+
+  private detectarModoPagoSimulado(): void {
+    this.pasarelaPagoService.detectarModoActivo().subscribe({
+      next: (activo) => {
+        this.modoSimulacion = activo;
+        this.modoSimulacionDetectado = true;
+        this.programarSincronizacionCobro();
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.modoSimulacion = false;
+        this.modoSimulacionDetectado = true;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  private montoCobro(): number {
+    return Number((Math.round(this.total * 100) / 100).toFixed(2));
+  }
+
+  private programarSincronizacionCobro(): void {
+    if (!this.modoSimulacionDetectado) return;
+    if (this.sincronizacionCobro) clearTimeout(this.sincronizacionCobro);
+    this.sincronizacionCobro = setTimeout(() => this.sincronizarCobro(), 350);
+  }
+
+  private sincronizarCobro(): void {
+    if (!this.modalRegistroAbierto || !this.modoSimulacion) return;
+
+    const medio = this.formRegistro.value.medioPago as MedioPago;
+    if (!medio || medio === 'efectivo' || this.total <= 0) {
+      this.cancelarCobroPendiente();
+      return;
+    }
+
+    const monto = this.montoCobro();
+
+    if (this.cobro) {
+      const mismoMonto = Math.abs(Number(this.cobro.monto) - monto) < 0.005;
+      const mismoMedio = this.cobro.medioPago === medio;
+
+      if (this.cobro.estado === 'PENDIENTE') {
+        if (mismoMonto && mismoMedio) return;
+        this.cancelarCobroPendiente(() => this.iniciarCobro(medio, monto));
+        return;
+      }
+
+      if (this.cobro.estado === 'CONFIRMADO') {
+        if (mismoMonto && mismoMedio) return;
+        this.limpiarCobroActual();
+      } else if (mismoMonto && mismoMedio) {
+        return;
+      } else {
+        this.limpiarCobroActual();
+      }
+    }
+
+    this.iniciarCobro(medio, monto);
+  }
+
+  private iniciarCobro(medio: MedioPago, monto: number): void {
+    if (this.procesandoCobro) return;
+    const secuencia = ++this.secuenciaCobro;
+    this.procesandoCobro = true;
+    this.cobroError = '';
+    this.cdr.detectChanges();
+
+    this.pasarelaPagoService.iniciarCobro({
+      medioPago: medio,
+      monto: monto,
+      carritoId: this.carritoId
+    }).subscribe({
+      next: (cobro) => {
+        if (secuencia !== this.secuenciaCobro || !this.modalRegistroAbierto) {
+          if (cobro.estado === 'PENDIENTE') {
+            this.pasarelaPagoService.cancelar(cobro.id).subscribe({ error: () => undefined });
+          }
+          if (secuencia === this.secuenciaCobro) this.procesandoCobro = false;
+          return;
+        }
+        this.procesandoCobro = false;
+        this.cobro = cobro;
+        this.qrMatriz = cobro.qrPayload ? this.generarMatrizQr(cobro.qrPayload) : [];
+        this.iniciarTemporizadorCobro();
+        this.programarSincronizacionCobro();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        if (secuencia !== this.secuenciaCobro) return;
+        this.procesandoCobro = false;
+        const mensaje = err?.error?.mensaje || err?.error?.message || 'No se pudo iniciar el cobro simulado.';
+        if (err?.status === 400 && /deshabilitad/i.test(mensaje)) {
+          this.modoSimulacion = false;
+          this.cobro = null;
+          this.qrMatriz = [];
+        } else {
+          this.cobroError = mensaje;
+        }
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  reintentarCobro(): void {
+    const medio = this.formRegistro.value.medioPago as MedioPago;
+    if (!this.esMedioNoEfectivo(medio) || this.total <= 0) return;
+    this.limpiarCobroActual();
+    this.iniciarCobro(medio, this.montoCobro());
+  }
+
+  confirmarCobroSimulado(): void {
+    if (!this.cobro || this.procesandoCobro) return;
+    this.procesandoCobro = true;
+    this.pasarelaPagoService.confirmar(this.cobro.id).subscribe({
+      next: (cobro) => {
+        this.procesandoCobro = false;
+        this.cobro = cobro;
+        this.detenerTemporizadorCobro();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.procesandoCobro = false;
+        this.cobroError = err?.error?.mensaje || 'No se pudo confirmar el cobro.';
+        this.consultarCobro();
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  rechazarCobroSimulado(): void {
+    if (!this.cobro || this.procesandoCobro) return;
+    this.procesandoCobro = true;
+    this.pasarelaPagoService.rechazar(this.cobro.id).subscribe({
+      next: (cobro) => {
+        this.procesandoCobro = false;
+        this.cobro = cobro;
+        this.detenerTemporizadorCobro();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.procesandoCobro = false;
+        this.cobroError = err?.error?.mensaje || 'No se pudo rechazar el cobro.';
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  cancelarCobroSimulado(): void {
+    if (!this.cobro || this.procesandoCobro) return;
+    this.procesandoCobro = true;
+    this.pasarelaPagoService.cancelar(this.cobro.id).subscribe({
+      next: () => {
+        this.procesandoCobro = false;
+        this.limpiarCobroActual();
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.procesandoCobro = false;
+        this.limpiarCobroActual();
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  private cancelarCobroPendiente(alTerminar?: () => void): void {
+    const actual = this.cobro;
+    if (!actual || actual.estado !== 'PENDIENTE') {
+      if (actual) this.limpiarCobroActual();
+      alTerminar?.();
+      return;
+    }
+
+    this.pasarelaPagoService.cancelar(actual.id).subscribe({
+      next: () => {
+        if (this.cobro?.id === actual.id) this.limpiarCobroActual();
+        alTerminar?.();
+      },
+      error: () => {
+        if (this.cobro?.id === actual.id) this.limpiarCobroActual();
+        alTerminar?.();
+      }
+    });
+  }
+
+  private limpiarCobroActual(): void {
+    this.detenerTemporizadorCobro();
+    this.cobro = null;
+    this.qrMatriz = [];
+    this.segundosRestantes = 0;
+  }
+
+  private iniciarTemporizadorCobro(): void {
+    this.detenerTemporizadorCobro();
+    if (!this.cobro) return;
+
+    this.actualizarSegundosRestantes();
+    if (this.cobro.estado !== 'PENDIENTE') return;
+
+    this.ticksCobro = 0;
+    this.temporizadorCobro = setInterval(() => {
+      this.actualizarSegundosRestantes();
+      if (this.segundosRestantes <= 0) {
+        this.detenerTemporizadorCobro();
+        this.consultarCobro();
+        return;
+      }
+      this.ticksCobro++;
+      if (this.ticksCobro % 4 === 0) this.consultarCobro();
+    }, 1000);
+  }
+
+  private detenerTemporizadorCobro(): void {
+    if (this.temporizadorCobro) {
+      clearInterval(this.temporizadorCobro);
+      this.temporizadorCobro = null;
+    }
+  }
+
+  private actualizarSegundosRestantes(): void {
+    if (!this.cobro?.fechaExpiracion) {
+      this.segundosRestantes = 0;
+      return;
+    }
+    const expira = new Date(this.cobro.fechaExpiracion).getTime();
+    const restante = Math.ceil((expira - Date.now()) / 1000);
+    this.segundosRestantes = restante > 0 ? restante : 0;
+  }
+
+  private consultarCobro(): void {
+    if (!this.cobro || this.consultandoCobro) return;
+    const id = this.cobro.id;
+    this.consultandoCobro = true;
+    this.pasarelaPagoService.consultar(id).subscribe({
+      next: (cobro) => {
+        this.consultandoCobro = false;
+        if (!this.cobro || this.cobro.id !== id) return;
+        this.cobro = cobro;
+        if (cobro.estado !== 'PENDIENTE') {
+          this.detenerTemporizadorCobro();
+        } else {
+          this.actualizarSegundosRestantes();
+        }
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.consultandoCobro = false;
+        const mensaje = err?.error?.mensaje || '';
+        if (err?.status === 400 && /deshabilitad/i.test(mensaje)) {
+          this.modoSimulacion = false;
+          this.limpiarCobroActual();
+        }
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  tiempoCobroFormateado(): string {
+    const minutos = Math.floor(this.segundosRestantes / 60);
+    const segundos = this.segundosRestantes % 60;
+    return `${minutos.toString().padStart(2, '0')}:${segundos.toString().padStart(2, '0')}`;
+  }
+
+  getEstadoCobroBadge(estado?: string): string {
+    const mapa: { [key: string]: string } = {
+      'PENDIENTE': 'text-bg-warning',
+      'CONFIRMADO': 'text-bg-success',
+      'RECHAZADO': 'text-bg-danger',
+      'EXPIRADO': 'text-bg-secondary'
+    };
+    return mapa[estado || ''] || 'text-bg-secondary';
+  }
+
+  getEstadoCobroTexto(estado?: string): string {
+    const mapa: { [key: string]: string } = {
+      'PENDIENTE': 'Pendiente',
+      'CONFIRMADO': 'Confirmado',
+      'RECHAZADO': 'Rechazado',
+      'EXPIRADO': 'Expirado'
+    };
+    return mapa[estado || ''] || 'Sin estado';
+  }
+
+  getIconoMedioPago(medio?: string): string {
+    switch (medio) {
+      case 'yape': return 'bi-phone';
+      case 'transferencia': return 'bi-bank';
+      case 'tarjeta': return 'bi-credit-card';
+      default: return 'bi-cash-coin';
+    }
+  }
+
+  private generarMatrizQr(payload: string): boolean[][] {
+    const tamano = 25;
+    const matriz: boolean[][] = Array.from({ length: tamano }, () => Array(tamano).fill(false));
+    const datos = `${payload}|${this.carritoId}`;
+    let semilla = 2166136261;
+    for (let i = 0; i < datos.length; i++) {
+      semilla ^= datos.charCodeAt(i);
+      semilla = Math.imul(semilla, 16777619) >>> 0;
+    }
+
+    let estado = semilla || 1;
+    for (let y = 0; y < tamano; y++) {
+      for (let x = 0; x < tamano; x++) {
+        estado ^= estado << 13;
+        estado ^= estado >>> 17;
+        estado ^= estado << 5;
+        estado >>>= 0;
+        matriz[y][x] = (estado & 1) === 1;
+      }
+    }
+
+    const dibujarMarcador = (origenX: number, origenY: number) => {
+      for (let y = 0; y < 7; y++) {
+        for (let x = 0; x < 7; x++) {
+          const borde = x === 0 || y === 0 || x === 6 || y === 6;
+          const centro = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+          matriz[origenY + y][origenX + x] = borde || centro;
+        }
+      }
+      for (let y = -1; y <= 7; y++) {
+        for (let x = -1; x <= 7; x++) {
+          const fy = origenY + y;
+          const fx = origenX + x;
+          if (fy < 0 || fx < 0 || fy >= tamano || fx >= tamano) continue;
+          if (x === -1 || y === -1 || x === 7 || y === 7) {
+            matriz[fy][fx] = false;
+          }
+        }
+      }
+    };
+
+    dibujarMarcador(0, 0);
+    dibujarMarcador(tamano - 7, 0);
+    dibujarMarcador(0, tamano - 7);
+
+    return matriz;
   }
 
   // ======== REGISTRAR VENTA CON CLIENTE ========
@@ -531,6 +935,15 @@ export class ListarComponent implements OnInit {
       });
       return;
     }
+    if (this.requiereCobroSimulado() && !this.puedeRegistrarVenta()) {
+      Swal.fire({
+        title: 'Cobro pendiente',
+        text: 'Confirma el cobro en la pasarela simulada antes de registrar la venta.',
+        icon: 'warning',
+        customClass: { popup: 'swal-farmaceutico' }
+      });
+      return;
+    }
 
     this.enviandoRegistro = true;
 
@@ -559,12 +972,24 @@ export class ListarComponent implements OnInit {
           cantidad: item.cantidad
         }));
 
+        const pagos: PagoVentaRequest[] = [];
+        if (this.requiereCobroSimulado() && this.cobro?.estado === 'CONFIRMADO') {
+          pagos.push({
+            medioPago: this.cobro.medioPago,
+            monto: Number(Number(this.cobro.monto).toFixed(2)),
+            cobroId: this.cobro.id,
+            codigoAutorizacion: this.cobro.codigoAutorizacion,
+            referencia: this.cobro.codigoOperacion
+          });
+        }
+
         const request: VentaRequest = {
           usuarioId: this.usuarioIdActual!,
           clienteId: clienteId,
           medioPago: this.formRegistro.value.medioPago,
           cajaId: this.cajaId!,
-          detalles: detalles
+          detalles: detalles,
+          pagos: pagos.length > 0 ? pagos : undefined
         };
 
         this.ventaService.registrar(request).subscribe({
@@ -650,7 +1075,13 @@ export class ListarComponent implements OnInit {
   }
 
   private cerrarModalRegistroForzado(): void {
+    this.secuenciaCobro++;
+    this.detenerTemporizadorCobro();
     this.modalRegistroAbierto = false;
+    this.cobro = null;
+    this.qrMatriz = [];
+    this.segundosRestantes = 0;
+    this.cobroError = '';
     this.cdr.detectChanges();
   }
 
@@ -976,12 +1407,32 @@ export class ListarComponent implements OnInit {
     if (this.modalDetalleAbierto) return;
     this.ventaSeleccionada = venta;
     this.modalDetalleAbierto = true;
+    this.pagosVenta = [];
+    this.cargandoPagos = false;
+
+    if (venta.id) {
+      this.cargandoPagos = true;
+      this.pasarelaPagoService.listarPorVenta(venta.id).subscribe({
+        next: (pagos) => {
+          this.pagosVenta = pagos || [];
+          this.cargandoPagos = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.pagosVenta = [];
+          this.cargandoPagos = false;
+          this.cdr.detectChanges();
+        }
+      });
+    }
     this.cdr.detectChanges();
   }
 
   cerrarModalDetalle(): void {
     this.modalDetalleAbierto = false;
     this.ventaSeleccionada = null;
+    this.pagosVenta = [];
+    this.cargandoPagos = false;
     this.cdr.detectChanges();
   }
 

@@ -72,6 +72,17 @@ public interface EstadisticaService {
      */
     List<Object[]> obtenerDistribucionMediosPagoDiario();
 
+    /**
+     * Obtiene la distribución de pagos simulados confirmados por medio de pago.
+     * Se muestran separados de las ventas reales y etiquetados como SIMULADO.
+     */
+    List<Object[]> obtenerDistribucionMediosPagoSimulados(LocalDateTime inicio, LocalDateTime fin);
+
+    /**
+     * Obtiene el total de pagos simulados confirmados en un rango de fechas.
+     */
+    BigDecimal obtenerTotalPagosSimulados(LocalDateTime inicio, LocalDateTime fin);
+
     // ==============================
     // TENDENCIAS POR HORA Y DÍA
     // ==============================
