@@ -52,7 +52,6 @@ public final class ReportePdfGenerator {
     private static final Font FUENTE_NORMAL_NEGRITA = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, COLOR_TEXTO);
     private static final Font FUENTE_METADATO = FontFactory.getFont(FontFactory.HELVETICA, 8, COLOR_TEXTO_CLARO);
     private static final Font FUENTE_PEQUENA = FontFactory.getFont(FontFactory.HELVETICA, 7, COLOR_TEXTO_CLARO);
-    private static final Font FUENTE_MONEDA = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, COLOR_PRIMARIO);
     private static final Font FUENTE_KPI_VALOR = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, COLOR_PRIMARIO);
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -328,6 +327,7 @@ public final class ReportePdfGenerator {
         return crearCelda(valor, fuente, fila % 2 == 0 ? COLOR_ALTERNO : Color.WHITE, alineacion);
     }
 
+    @SuppressWarnings("unused")
     private static void agregarFila(PdfPTable tabla, String[] valores, int fila, int[] alineaciones) {
         for (int i = 0; i < valores.length; i++) {
             tabla.addCell(celdaDato(valores[i], fila, alineaciones[i]));
