@@ -24,6 +24,19 @@
       <i class="bi bi-grid-1x2-fill"></i> <span>Dashboard</span>
     </a>
 
+    <a routerLink="/alertas" routerLinkActive="active" class="nav-item">
+      <i class="bi bi-bell"></i> <span>Alertas</span>
+      <ng-container *ngIf="resumen$ | async as resumen">
+        <span
+          *ngIf="resumen.totalNuevas > 0"
+          class="nav-badge"
+          [ngClass]="claseContador(resumen)"
+        >
+          {{ resumen.totalNuevas > 99 ? '99+' : resumen.totalNuevas }}
+        </span>
+      </ng-container>
+    </a>
+
     <a routerLink="/movimientos-stock" routerLinkActive="active" class="nav-item">
       <i class="bi bi-arrow-left-right"></i> <span>Movimientos de Stock</span>
     </a>

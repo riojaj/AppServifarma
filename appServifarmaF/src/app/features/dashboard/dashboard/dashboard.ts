@@ -31,8 +31,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
   kpis: any[] = [
     { label: 'Ventas del Día', displayValue: 'S/ 0.00', icon: 'bi-cart3', color: '#16a34a', ruta: '/ventas' },
     { label: 'Caja Actual', displayValue: 'S/ 0.00', icon: 'bi-wallet2', color: '#2563eb', ruta: '/caja' },
-    { label: 'Productos Críticos', displayValue: '0', icon: 'bi-exclamation-triangle-fill', color: '#dc2626', ruta: '/productos' },
-    { label: 'Próximos a Vencer', displayValue: '0', icon: 'bi-archive-fill', color: '#f59e0b', ruta: '/lotes/proximos-a-vencer' }
+    {
+      label: 'Productos Críticos',
+      displayValue: '0',
+      icon: 'bi-exclamation-triangle-fill',
+      color: '#dc2626',
+      ruta: '/alertas',
+      queryParams: { tipo: 'STOCK_BAJO' }
+    },
+    {
+      label: 'Próximos a Vencer',
+      displayValue: '0',
+      icon: 'bi-archive-fill',
+      color: '#f59e0b',
+      ruta: '/alertas',
+      queryParams: { tipo: 'PROXIMO_VENCIMIENTO' }
+    }
   ];
 
   ventasRecientes: any[] = [];

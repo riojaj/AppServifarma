@@ -855,3 +855,76 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 INSERT INTO parametros_sistema (clave, valor, descripcion)
 SELECT 'dias_limite_devolucion', '7', 'Plazo maximo en dias para aceptar devoluciones (RF32)'
 WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'dias_limite_devolucion');
+
+-- ============================================================
+-- RF06: CENTRO UNIFICADO DE ALERTAS DEL SISTEMA (ABSORBE RF30)
+-- Una sola tabla de alertas. La clave activa es unica mientras la
+-- alerta esta en estado 'nueva' o 'leida'; al resolverse se libera.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS alertas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  tipo VARCHAR(40) NOT NULL,
+  severidad VARCHAR(20) NOT NULL,
+  estado VARCHAR(20) NOT NULL DEFAULT 'nueva',
+  titulo VARCHAR(200) NOT NULL,
+  mensaje VARCHAR(500) NULL,
+  referencia INT NULL,
+  umbral INT NULL,
+  clave_activa VARCHAR(160) NULL,
+  fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  fecha_lectura DATETIME NULL,
+  fecha_resolucion DATETIME NULL,
+  resuelto_por VARCHAR(100) NULL,
+  CONSTRAINT uk_alertas_clave_activa UNIQUE (clave_activa),
+  INDEX idx_alertas_tipo_referencia_estado (tipo, referencia, estado),
+  INDEX idx_alertas_estado_fecha (estado, fecha_creacion)
+) ENGINE=InnoDB;
+
+-- Indices idempotentes para instalaciones donde la tabla ya exista.
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alertas'
+            AND INDEX_NAME = 'uk_alertas_clave_activa');
+SET @sql = IF(@i = 0,
+    'CREATE UNIQUE INDEX uk_alertas_clave_activa ON alertas(clave_activa)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alertas'
+            AND INDEX_NAME = 'idx_alertas_tipo_referencia_estado');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_alertas_tipo_referencia_estado ON alertas(tipo, referencia, estado)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alertas'
+            AND INDEX_NAME = 'idx_alertas_estado_fecha');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_alertas_estado_fecha ON alertas(estado, fecha_creacion)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Umbrales de vencimiento (RF06). Iniciales: 90, 60 y 30 dias.
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'alerta_vencimiento_dias_baja', '90', 'Dias de anticipacion para alerta de vencimiento con severidad BAJA (RF06)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_vencimiento_dias_baja');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'alerta_vencimiento_dias_media', '60', 'Dias de anticipacion para alerta de vencimiento con severidad MEDIA (RF06)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_vencimiento_dias_media');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'alerta_vencimiento_dias_alta', '30', 'Dias de anticipacion para alerta de vencimiento con severidad ALTA (RF06)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_vencimiento_dias_alta');
+
+-- Horas minimas para no repetir una alerta resuelta con la misma clave (RF06).
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'alerta_duplicado_horas', '24', 'Horas minimas antes de repetir una alerta con el mismo tipo, referencia y umbral (RF06)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_duplicado_horas');
+
+-- Horas maximas que una caja puede permanecer abierta antes de alertar (RF06).
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'alerta_caja_horas_abierta', '24', 'Horas maximas que una caja puede permanecer abierta antes de generar alerta (RF06)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_caja_horas_abierta');

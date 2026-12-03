@@ -1,274 +1,527 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
-import { forkJoin } from 'rxjs';
-import { InventarioService } from '../../../core/services/inventario';
-import { CategoriaService } from '../../../core/services/categoria';
-import { ProductoService } from '../../../core/services/producto';
-import { Alerta } from '../../../core/models/alerta.model';
 import { FormsModule } from '@angular/forms';
-
-interface ResumenInventario {
-  totalProductosStockBajo: number;
-  totalProductosSinStock: number;
-  totalLotesProximosAVencer: number;
-  totalLotesActivosConStock: number;
-}
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { AlertaService } from '../../../core/services/alerta';
+import { NotificacionService } from '../../../core/services/notificacion';
+import { AuthService } from '../../../core/auth';
+import {
+  AlertasPagina,
+  AlertasResumen,
+  AlertaSistema,
+  EstadoAlerta,
+  FiltrosAlerta,
+  OpcionAlerta,
+  SeveridadAlerta,
+  TipoAlerta
+} from '../../../core/models/alerta.model';
 
 @Component({
   selector: 'app-alertas',
   standalone: true,
-  imports: [
-    CommonModule,
-    RouterModule,
-    FormsModule
-  ],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './alertas.html',
-  styleUrl: './alertas.css',
+  styleUrls: ['./alertas.css']
 })
-export class Alertas implements OnInit {
-  // ======== DATOS ========
-  alertasStockBajo: Alerta[] = [];
-  alertasProximosVencer: Alerta[] = [];
-  resumen: ResumenInventario | null = null;
+export class Alertas implements OnInit, OnDestroy {
+  readonly severidades: OpcionAlerta<SeveridadAlerta | ''>[] = [
+    { valor: '', etiqueta: 'Todas las severidades', icono: 'bi-funnel' },
+    { valor: 'CRITICA', etiqueta: 'Crítica', icono: 'bi-exclamation-octagon' },
+    { valor: 'ALTA', etiqueta: 'Alta', icono: 'bi-exclamation-triangle' },
+    { valor: 'MEDIA', etiqueta: 'Media', icono: 'bi-dash-circle' },
+    { valor: 'BAJA', etiqueta: 'Baja', icono: 'bi-info-circle' }
+  ];
 
-  // ======== MAPA DE CATEGORÍAS POR PRODUCTO ========
-  private categoriasPorProducto: Map<number, string> = new Map();
+  readonly estados: OpcionAlerta<EstadoAlerta | ''>[] = [
+    { valor: '', etiqueta: 'Todos los estados', icono: 'bi-list-check' },
+    { valor: 'nueva', etiqueta: 'Nueva', icono: 'bi-bell' },
+    { valor: 'leida', etiqueta: 'Leída', icono: 'bi-envelope-open' },
+    { valor: 'resuelta', etiqueta: 'Resuelta', icono: 'bi-check2-circle' }
+  ];
 
-  // ======== FILTROS ========
-  filtroActivo: 'todas' | 'stock_bajo' | 'proximo_vencer' = 'todas';
-  filtroTexto: string = '';
-  filtroEstado: string = '';
-  filtroCategoria: string = '';
-  categorias: string[] = [];
+  readonly tipos: OpcionAlerta<TipoAlerta | ''>[] = [
+    { valor: '', etiqueta: 'Todos los tipos', icono: 'bi-grid' },
+    { valor: 'STOCK_BAJO', etiqueta: 'Stock bajo', icono: 'bi-box-seam' },
+    { valor: 'PROXIMO_VENCIMIENTO', etiqueta: 'Próximo a vencer', icono: 'bi-hourglass-split' },
+    { valor: 'LOTE_VENCIDO', etiqueta: 'Lote vencido', icono: 'bi-exclamation-octagon' },
+    { valor: 'SUGERENCIA_REPOSICION', etiqueta: 'Sugerencia de reposición', icono: 'bi-bag-check' },
+    {
+      valor: 'CAJA_ABIERTA_MAS_DE_24H',
+      etiqueta: 'Caja abierta más de 24 h',
+      icono: 'bi-clock-history'
+    }
+  ];
 
-  // ======== LISTA VISIBLE ========
-  alertasVisibles: Alerta[] = [];
+  readonly esqueleto = [1, 2, 3, 4, 5, 6];
 
-  // ======== PAGINACIÓN ========
-  paginaActual: number = 1;
-  registrosPorPagina: number = 5;
-  Math = Math;
+  alertas: AlertaSistema[] = [];
+  pagina: AlertasPagina | null = null;
+  resumen: AlertasResumen | null = null;
+  resueltasHoy = 0;
+  esAdmin = false;
 
-  // ======== ESTADOS ========
+  filtros: FiltrosAlerta = {
+    severidad: '',
+    estado: '',
+    tipo: '',
+    busqueda: '',
+    pagina: 0,
+    tamano: 20
+  };
+
+  tiposVisibles: OpcionAlerta<TipoAlerta | ''>[] = [];
+  seleccionados = new Set<number>();
   cargando = true;
-  error = false;
+  procesando = false;
+
+  private readonly busqueda$ = new Subject<string>();
+  private readonly destroy$ = new Subject<void>();
+  private suscripcionResumen?: Subscription;
 
   constructor(
-    private inventarioService: InventarioService,
-    private categoriaService: CategoriaService,
-    private productoService: ProductoService, // <--- Inyectar
-    private cdr: ChangeDetectorRef
+    private alertaService: AlertaService,
+    private authService: AuthService,
+    private notificacionService: NotificacionService,
+    private route: ActivatedRoute,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
-    this.filtroActivo = 'todas';
-    this.cargarCategorias();
-    this.cargarProductosYCategorias(); // <--- Cargar productos para mapear categorías
-    this.cargarAlertas();
-  }
+    this.esAdmin = this.authService.isAdmin();
+    const tiposSoloAdmin: TipoAlerta[] = ['SUGERENCIA_REPOSICION', 'CAJA_ABIERTA_MAS_DE_24H'];
+    this.tiposVisibles = this.tipos.filter(
+      tipo => this.esAdmin || tipo.valor === '' || !tiposSoloAdmin.includes(tipo.valor as TipoAlerta)
+    );
 
-  // ======== CARGAR CATEGORÍAS (para el select) ========
-  cargarCategorias(): void {
-    this.categoriaService.listar().subscribe({
-      next: (cats) => {
-        this.categorias = cats.map(c => c.nombre);
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('❌ Error al cargar categorías:', err);
-        this.categorias = [];
-      }
-    });
-  }
-
-  // ======== CARGAR PRODUCTOS Y MAPEAR CATEGORÍAS ========
-  cargarProductosYCategorias(): void {
-    this.productoService.listar().subscribe({
-      next: (productos) => {
-        productos.forEach(p => {
-          if (p.categoriaNombre) {
-            this.categoriasPorProducto.set(p.id!, p.categoriaNombre);
-          }
-        });
-        console.log('📦 Mapa de categorías por producto:', this.categoriasPorProducto);
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('❌ Error al cargar productos:', err);
-      }
-    });
-  }
-
-  // ======== CARGA DE ALERTAS ========
-  cargarAlertas(): void {
-    this.cargando = true;
-    this.error = false;
-
-    forkJoin({
-      stockBajo: this.inventarioService.obtenerStockBajo(),
-      proximosVencer: this.inventarioService.obtenerProximosVencer(),
-      resumen: this.inventarioService.obtenerResumen()
-    }).subscribe({
-      next: ({ stockBajo, proximosVencer, resumen }) => {
-        console.log('📦 Stock Bajo:', stockBajo);
-        console.log('⏳ Próximos a Vencer:', proximosVencer);
-        console.log('📊 Resumen:', resumen);
-
-        // 🔥 ENRIQUECER ALERTAS CON CATEGORÍA
-        this.alertasStockBajo = this.enriquecerAlertasConCategoria(stockBajo || []);
-        this.alertasProximosVencer = this.enriquecerAlertasConCategoria(proximosVencer || []);
-        this.resumen = resumen;
-
-        this.actualizarAlertasVisibles();
-
-        setTimeout(() => {
-          this.cargando = false;
-          this.cdr.detectChanges();
-        }, 0);
-      },
-      error: (err) => {
-        console.error('❌ Error al cargar alertas:', err);
-        this.error = true;
-        this.cargando = false;
-        this.cdr.detectChanges();
-      }
-    });
-  }
-
-  // ======== ENRIQUECER ALERTAS CON CATEGORÍA ========
-  private enriquecerAlertasConCategoria(alertas: Alerta[]): Alerta[] {
-    return alertas.map(alerta => {
-      const categoria = this.categoriasPorProducto.get(alerta.productoId);
-      return {
-        ...alerta,
-        categoriaNombre: categoria || 'Sin categoría'
-      };
-    });
-  }
-
-  // ======== ACTUALIZAR LISTA VISIBLE ========
-  private actualizarAlertasVisibles(): void {
-    let base: Alerta[] = [];
-    if (this.filtroActivo === 'stock_bajo') {
-      base = [...this.alertasStockBajo];
-    } else if (this.filtroActivo === 'proximo_vencer') {
-      base = [...this.alertasProximosVencer];
-    } else {
-      base = [...this.alertasProximosVencer, ...this.alertasStockBajo];
-    }
-
-    // Filtro por texto
-    if (this.filtroTexto.trim()) {
-      const texto = this.filtroTexto.toLowerCase().trim();
-      base = base.filter(a => a.productoNombre.toLowerCase().includes(texto));
-    }
-
-    // Filtro por estado (días restantes)
-    if (this.filtroEstado) {
-      base = base.filter(a => {
-        if (a.tipo !== 'proximo_vencer' || a.diasRestantes === undefined) {
-          return false;
-        }
-        if (this.filtroEstado === 'critico') return a.diasRestantes <= 7;
-        if (this.filtroEstado === 'advertencia') return a.diasRestantes > 7 && a.diasRestantes <= 30;
-        if (this.filtroEstado === 'normal') return a.diasRestantes > 30;
-        return true;
+    this.busqueda$
+      .pipe(debounceTime(350), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe(texto => {
+        this.filtros.busqueda = texto;
+        this.filtros.pagina = 0;
+        this.cargarPagina();
       });
-    }
 
-    // 🔥 FILTRO POR CATEGORÍA (AHORA FUNCIONAL)
-    if (this.filtroCategoria) {
-      base = base.filter(a => a.categoriaNombre === this.filtroCategoria);
-    }
+    this.suscripcionResumen = this.alertaService.resumen$.subscribe(resumen => {
+      this.resumen = resumen;
+    });
 
-    this.alertasVisibles = base;
-    this.paginaActual = 1;
-    this.cdr.detectChanges();
+    this.alertaService.cambios$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.cargarTodo());
+
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+      this.filtros.severidad = this.severidadValida(params.get('severidad'));
+      this.filtros.estado = this.estadoValido(params.get('estado'));
+      this.filtros.tipo = this.tipoValido(params.get('tipo'));
+      this.filtros.pagina = 0;
+      this.cargarTodo();
+    });
   }
 
-  // ======== GETTERS PARA PAGINACIÓN ========
-  get alertasPaginadas(): Alerta[] {
-    const inicio = (this.paginaActual - 1) * this.registrosPorPagina;
-    const fin = inicio + this.registrosPorPagina;
-    return this.alertasVisibles.slice(inicio, fin);
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.suscripcionResumen?.unsubscribe();
+  }
+
+  get hayFiltros(): boolean {
+    return !!(
+      this.filtros.severidad ||
+      this.filtros.estado ||
+      this.filtros.tipo ||
+      this.filtros.busqueda.trim()
+    );
   }
 
   get totalPaginas(): number {
-    return Math.ceil(this.alertasVisibles.length / this.registrosPorPagina);
+    return this.pagina?.totalPaginas || 0;
   }
 
-  get maxMeses(): number {
-    const max = Math.max(...this.mesesVencimiento.map(m => m.cantidad), 1);
-    return max;
+  get totalRegistros(): number {
+    return this.pagina?.totalRegistros || 0;
   }
 
-  // ======== CAMBIAR PÁGINA ========
-  cambiarPagina(pagina: number): void {
-    if (pagina >= 1 && pagina <= this.totalPaginas) {
-      this.paginaActual = pagina;
-    }
+  get desdeRegistro(): number {
+    return this.totalRegistros === 0 ? 0 : this.filtros.pagina * this.filtros.tamano + 1;
   }
 
-  // ======== ESTADÍSTICAS ========
-  contarVencidos(): number {
-    return this.alertasProximosVencer.filter(
-      a => a.diasRestantes !== undefined && a.diasRestantes < 0
-    ).length;
+  get hastaRegistro(): number {
+    return Math.min((this.filtros.pagina + 1) * this.filtros.tamano, this.totalRegistros);
   }
 
-  contarCriticos(): number {
-    return this.alertasProximosVencer.filter(
-      a => a.diasRestantes !== undefined && a.diasRestantes >= 0 && a.diasRestantes <= 7
-    ).length;
+  get todosSeleccionados(): boolean {
+    const seleccionables = this.alertas.filter(alerta => this.puedeSeleccionar(alerta));
+    return seleccionables.length > 0 && seleccionables.every(alerta => this.seleccionados.has(alerta.id));
   }
 
-  contarAdvertencia(): number {
-    return this.alertasProximosVencer.filter(
-      a => a.diasRestantes !== undefined && a.diasRestantes > 7 && a.diasRestantes <= 30
-    ).length;
+  get idsSeleccionados(): number[] {
+    return Array.from(this.seleccionados);
   }
 
-  get mesesVencimiento(): { nombre: string; cantidad: number }[] {
-    const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    const conteo = new Array(12).fill(0);
-    this.alertasProximosVencer.forEach(a => {
-      if (a.fechaVencimiento) {
-        const fecha = new Date(a.fechaVencimiento);
-        conteo[fecha.getMonth()] += 1;
-      }
-    });
-    return meses.map((nombre, i) => ({ nombre, cantidad: conteo[i] }));
+  totalNuevas(): number {
+    return this.resumen?.totalNuevas || 0;
   }
 
-  // ======== MÉTODOS DE FILTRO ========
-  cambiarFiltro(filtro: 'todas' | 'stock_bajo' | 'proximo_vencer'): void {
-    this.filtroActivo = filtro;
-    this.actualizarAlertasVisibles();
+  nuevasPorSeveridad(severidad: SeveridadAlerta): number {
+    return this.resumen?.nuevaPorSeveridad?.[severidad] || 0;
+  }
+
+  cargarTodo(): void {
+    this.cargarPagina();
+    this.cargarResueltasHoy();
+    this.alertaService.refrescarResumen();
+  }
+
+  cargarPagina(): void {
+    this.cargando = true;
+    this.seleccionados.clear();
+
+    this.alertaService
+      .listar(this.filtros)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: pagina => {
+          this.pagina = pagina;
+          this.alertas = this.ordenarAlertas(pagina.contenido || []);
+          this.cargando = false;
+        },
+        error: () => {
+          this.cargando = false;
+          this.pagina = null;
+          this.alertas = [];
+          this.notificacionService.error('No se pudieron cargar las alertas.');
+        }
+      });
+  }
+
+  cargarResueltasHoy(): void {
+    const filtros: FiltrosAlerta = {
+      severidad: '',
+      estado: 'resuelta',
+      tipo: '',
+      busqueda: '',
+      pagina: 0,
+      tamano: 100
+    };
+
+    this.alertaService
+      .listar(filtros)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: pagina => {
+          this.resueltasHoy = (pagina.contenido || []).filter(alerta =>
+            this.esHoy(alerta.fechaResolucion)
+          ).length;
+        },
+        error: () => {
+          this.resueltasHoy = 0;
+        }
+      });
+  }
+
+  onBusqueda(texto: string): void {
+    this.busqueda$.next(texto);
+  }
+
+  cambiarSeveridad(severidad: SeveridadAlerta | ''): void {
+    this.filtros.severidad = severidad;
+    this.aplicarFiltros();
+  }
+
+  cambiarEstado(estado: EstadoAlerta | ''): void {
+    this.filtros.estado = estado;
+    this.aplicarFiltros();
+  }
+
+  cambiarTipo(tipo: TipoAlerta | ''): void {
+    this.filtros.tipo = tipo;
+    this.aplicarFiltros();
+  }
+
+  cambiarTamano(tamano: number | string): void {
+    this.filtros.tamano = Number(tamano) || 20;
+    this.aplicarFiltros();
   }
 
   aplicarFiltros(): void {
-    this.actualizarAlertasVisibles();
+    this.filtros.pagina = 0;
+    this.cargarPagina();
   }
 
   limpiarFiltros(): void {
-    this.filtroTexto = '';
-    this.filtroEstado = '';
-    this.filtroCategoria = '';
-    this.actualizarAlertasVisibles();
+    this.filtros = {
+      severidad: '',
+      estado: '',
+      tipo: '',
+      busqueda: '',
+      pagina: 0,
+      tamano: this.filtros.tamano
+    };
+    this.cargarPagina();
   }
 
-  // ======== CLASES DE URGENCIA ========
-  claseUrgencia(alerta: Alerta): string {
-    if (alerta.tipo !== 'proximo_vencer' || alerta.diasRestantes === undefined) {
-      return 'bg-warning text-dark';
+  irPagina(pagina: number): void {
+    if (pagina < 0 || (this.totalPaginas > 0 && pagina >= this.totalPaginas)) {
+      return;
     }
-    if (alerta.diasRestantes <= 7) return 'bg-danger text-white';
-    if (alerta.diasRestantes <= 15) return 'bg-warning text-dark';
-    return 'bg-info text-white';
+    this.filtros.pagina = pagina;
+    this.cargarPagina();
   }
 
-  iconoAlerta(alerta: Alerta): string {
-    return alerta.tipo === 'proximo_vencer' ? 'bi-hourglass-split' : 'bi-box-seam';
+  paginas(): number[] {
+    const total = this.totalPaginas;
+    if (total <= 1) {
+      return total === 0 ? [] : [0];
+    }
+
+    const inicio = Math.max(0, Math.min(this.filtros.pagina - 2, total - 5));
+    const fin = Math.min(total, inicio + 5);
+    return Array.from({ length: fin - inicio }, (_, indice) => inicio + indice);
+  }
+
+  trackByAlerta(_indice: number, alerta: AlertaSistema): number {
+    return alerta.id;
+  }
+
+  puedeSeleccionar(alerta: AlertaSistema): boolean {
+    return alerta.estado !== 'resuelta';
+  }
+
+  toggleSeleccion(alerta: AlertaSistema, event: Event): void {
+    const marcado = (event.target as HTMLInputElement).checked;
+    if (marcado) {
+      this.seleccionados.add(alerta.id);
+    } else {
+      this.seleccionados.delete(alerta.id);
+    }
+  }
+
+  toggleTodos(event: Event): void {
+    const marcado = (event.target as HTMLInputElement).checked;
+    this.seleccionados.clear();
+    if (marcado) {
+      this.alertas
+        .filter(alerta => this.puedeSeleccionar(alerta))
+        .forEach(alerta => this.seleccionados.add(alerta.id));
+    }
+  }
+
+  marcarSeleccionadas(): void {
+    if (this.idsSeleccionados.length === 0 || this.procesando) {
+      return;
+    }
+    this.procesando = true;
+    this.alertaService.marcarLeidas(this.idsSeleccionados).subscribe({
+      next: () => this.finalizarAccion('Alertas marcadas como leídas.'),
+      error: () => {
+        this.procesando = false;
+      }
+    });
+  }
+
+  marcarTodas(): void {
+    if (this.procesando) {
+      return;
+    }
+    this.procesando = true;
+    this.alertaService.marcarTodasLeidas().subscribe({
+      next: () => this.finalizarAccion('Todas las alertas fueron marcadas como leídas.'),
+      error: () => {
+        this.procesando = false;
+      }
+    });
+  }
+
+  resolverSeleccionadas(): void {
+    if (!this.esAdmin || this.idsSeleccionados.length === 0 || this.procesando) {
+      return;
+    }
+    this.procesando = true;
+    this.alertaService.resolverVarias(this.idsSeleccionados).subscribe({
+      next: () => this.finalizarAccion('Alertas resueltas correctamente.'),
+      error: () => {
+        this.procesando = false;
+      }
+    });
+  }
+
+  marcarUna(alerta: AlertaSistema, event: Event): void {
+    event.stopPropagation();
+    if (alerta.estado !== 'nueva' || this.procesando) {
+      return;
+    }
+    this.procesando = true;
+    this.alertaService.marcarLeida(alerta.id).subscribe({
+      next: () => this.finalizarAccion('Alerta marcada como leída.'),
+      error: () => {
+        this.procesando = false;
+      }
+    });
+  }
+
+  resolverUna(alerta: AlertaSistema, event: Event): void {
+    event.stopPropagation();
+    if (!this.esAdmin || alerta.estado === 'resuelta' || this.procesando) {
+      return;
+    }
+    this.procesando = true;
+    this.alertaService.resolver(alerta.id).subscribe({
+      next: () => this.finalizarAccion('Alerta resuelta correctamente.'),
+      error: () => {
+        this.procesando = false;
+      }
+    });
+  }
+
+  abrirAlerta(alerta: AlertaSistema, event?: Event): void {
+    event?.stopPropagation();
+    if (alerta.estado === 'nueva') {
+      this.alertaService.marcarLeida(alerta.id).subscribe({ error: () => {} });
+    }
+    this.navegarSegunAlerta(alerta);
+  }
+
+  claseSeveridad(severidad: SeveridadAlerta): string {
+    return `severidad-${severidad.toLowerCase()}`;
+  }
+
+  claseEstado(estado: EstadoAlerta): string {
+    return `estado-${estado}`;
+  }
+
+  etiquetaSeveridad(severidad: SeveridadAlerta): string {
+    const etiquetas: Record<SeveridadAlerta, string> = {
+      BAJA: 'Baja',
+      MEDIA: 'Media',
+      ALTA: 'Alta',
+      CRITICA: 'Crítica'
+    };
+    return etiquetas[severidad];
+  }
+
+  etiquetaEstado(estado: EstadoAlerta): string {
+    const etiquetas: Record<EstadoAlerta, string> = {
+      nueva: 'Nueva',
+      leida: 'Leída',
+      resuelta: 'Resuelta'
+    };
+    return etiquetas[estado];
+  }
+
+  etiquetaTipo(tipo: TipoAlerta): string {
+    return this.tipos.find(opcion => opcion.valor === tipo)?.etiqueta || tipo;
+  }
+
+  iconoTipo(tipo: TipoAlerta): string {
+    return this.tipos.find(opcion => opcion.valor === tipo)?.icono || 'bi-bell';
+  }
+
+  referenciaTexto(alerta: AlertaSistema): string {
+    if (alerta.tipo === 'SUGERENCIA_REPOSICION') {
+      return 'Resumen general';
+    }
+    if (alerta.referencia == null) {
+      return '—';
+    }
+    if (alerta.tipo === 'STOCK_BAJO') {
+      return `Producto #${alerta.referencia}`;
+    }
+    if (alerta.tipo === 'CAJA_ABIERTA_MAS_DE_24H') {
+      return `Caja #${alerta.referencia}`;
+    }
+    return `Lote #${alerta.referencia}`;
+  }
+
+  private finalizarAccion(mensaje: string): void {
+    this.procesando = false;
+    this.seleccionados.clear();
+    this.notificacionService.exito(mensaje);
+  }
+
+  private ordenarAlertas(alertas: AlertaSistema[]): AlertaSistema[] {
+    const prioridad: Record<SeveridadAlerta, number> = {
+      CRITICA: 4,
+      ALTA: 3,
+      MEDIA: 2,
+      BAJA: 1
+    };
+
+    return [...alertas].sort((a, b) => {
+      const diferenciaPrioridad = prioridad[b.severidad] - prioridad[a.severidad];
+      if (diferenciaPrioridad !== 0) {
+        return diferenciaPrioridad;
+      }
+      return new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime();
+    });
+  }
+
+  private navegarSegunAlerta(alerta: AlertaSistema): void {
+    switch (alerta.tipo) {
+      case 'STOCK_BAJO':
+        this.router.navigate([this.esAdmin ? '/compras/reposicion' : '/productos']);
+        break;
+      case 'PROXIMO_VENCIMIENTO':
+        this.navegarALote(alerta, '/lotes/proximos-a-vencer');
+        break;
+      case 'LOTE_VENCIDO':
+        this.navegarALote(alerta, '/lotes');
+        break;
+      case 'CAJA_ABIERTA_MAS_DE_24H':
+        this.router.navigate(['/caja']);
+        break;
+      case 'SUGERENCIA_REPOSICION':
+        this.router.navigate(['/compras/reposicion']);
+        break;
+      default:
+        this.router.navigate(['/alertas']);
+    }
+  }
+
+  private navegarALote(alerta: AlertaSistema, destino: string): void {
+    const codigoLote = alerta.mensaje?.match(/El lote\s+([^\s]+)\s+del producto/i)?.[1];
+    if (codigoLote) {
+      this.router.navigate([destino], { queryParams: { lote: codigoLote } });
+      return;
+    }
+    this.router.navigate([destino]);
+  }
+
+  private esHoy(fecha: string | null): boolean {
+    if (!fecha) {
+      return false;
+    }
+    const valor = new Date(fecha);
+    const hoy = new Date();
+    return (
+      valor.getFullYear() === hoy.getFullYear() &&
+      valor.getMonth() === hoy.getMonth() &&
+      valor.getDate() === hoy.getDate()
+    );
+  }
+
+  private severidadValida(valor: string | null): SeveridadAlerta | '' {
+    const permitidos: SeveridadAlerta[] = ['BAJA', 'MEDIA', 'ALTA', 'CRITICA'];
+    return permitidos.includes(valor as SeveridadAlerta) ? (valor as SeveridadAlerta) : '';
+  }
+
+  private estadoValido(valor: string | null): EstadoAlerta | '' {
+    const permitidos: EstadoAlerta[] = ['nueva', 'leida', 'resuelta'];
+    return permitidos.includes(valor as EstadoAlerta) ? (valor as EstadoAlerta) : '';
+  }
+
+  private tipoValido(valor: string | null): TipoAlerta | '' {
+    const permitidos: TipoAlerta[] = [
+      'STOCK_BAJO',
+      'PROXIMO_VENCIMIENTO',
+      'LOTE_VENCIDO',
+      'SUGERENCIA_REPOSICION',
+      'CAJA_ABIERTA_MAS_DE_24H'
+    ];
+    const tipo = permitidos.includes(valor as TipoAlerta) ? (valor as TipoAlerta) : '';
+    if (tipo && !this.esAdmin && (tipo === 'SUGERENCIA_REPOSICION' || tipo === 'CAJA_ABIERTA_MAS_DE_24H')) {
+      return '';
+    }
+    return tipo;
   }
 }

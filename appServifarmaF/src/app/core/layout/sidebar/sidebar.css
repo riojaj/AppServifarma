@@ -109,6 +109,33 @@
   color: #fff;
 }
 
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nav-badge.nivel-baja {
+  background: #2563eb;
+}
+.nav-badge.nivel-media {
+  background: #d97706;
+}
+.nav-badge.nivel-alta {
+  background: #ea580c;
+}
+.nav-badge.nivel-critica {
+  background: #dc2626;
+}
+
 /* ==============================
    CERRAR SESIÓN (VISIBLE)
    ============================== */

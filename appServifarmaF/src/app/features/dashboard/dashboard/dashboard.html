@@ -142,7 +142,12 @@
         <!-- ========================================================== -->
         <div class="row g-3 mb-4">
           <div class="col-xl-3 col-md-6" *ngFor="let stat of kpis">
-            <div class="kpi-card-modern" [style.border-left-color]="stat.color">
+            <a
+              class="kpi-card-modern"
+              [routerLink]="stat.ruta"
+              [queryParams]="stat.queryParams"
+              [style.border-left-color]="stat.color"
+            >
               <div class="kpi-card-modern-icon" [style.background]="stat.color + '1A'" [style.color]="stat.color">
                 <i class="bi" [ngClass]="stat.icon"></i>
               </div>
@@ -150,7 +155,7 @@
                 <span class="kpi-label">{{ stat.label }}</span>
                 <span class="kpi-value">{{ stat.displayValue }}</span>
               </div>
-            </div>
+            </a>
           </div>
         </div>
 

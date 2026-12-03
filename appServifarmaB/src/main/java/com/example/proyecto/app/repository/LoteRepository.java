@@ -163,6 +163,25 @@ public interface LoteRepository extends JpaRepository<Lote, Integer> {
     long countByProductoId(@Param("productoId") Integer productoId);
 
     /**
+     * Consulta agregada para alertas (RF06): lotes con stock que vencen dentro
+     * del rango indicado. No carga entidades ni relaciones.
+     */
+    @Query("SELECT l.id, l.lote, l.producto.id, l.producto.nombre, l.cantidad, l.fechaVencimiento " +
+           "FROM Lote l WHERE l.cantidad > 0 AND l.fechaVencimiento >= :hoy " +
+           "AND l.fechaVencimiento <= :limite ORDER BY l.fechaVencimiento ASC, l.id ASC")
+    List<Object[]> findLotesProximosVencimientoConStock(@Param("hoy") LocalDate hoy,
+                                                        @Param("limite") LocalDate limite);
+
+    /**
+     * Consulta agregada para alertas (RF06): lotes con stock y fecha de
+     * vencimiento anterior a hoy.
+     */
+    @Query("SELECT l.id, l.lote, l.producto.id, l.producto.nombre, l.cantidad, l.fechaVencimiento " +
+           "FROM Lote l WHERE l.cantidad > 0 AND l.fechaVencimiento < :hoy " +
+           "ORDER BY l.fechaVencimiento ASC, l.id ASC")
+    List<Object[]> findLotesVencidosConStock(@Param("hoy") LocalDate hoy);
+
+    /**
      * Obtiene lotes activos que tienen una cantidad específica (ej. 0 para agotados).
      */
     List<Lote> findByEstadoAndCantidad(Lote.EstadoLote estado, int cantidad);

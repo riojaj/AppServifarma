@@ -58,6 +58,19 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
                      ")")
        List<Producto> findProductosSinStock();
 
+       /**
+        * Consulta agregada para la bandeja de alertas (RF06): devuelve
+        * id, nombre, stock activo total y stock mínimo de los productos cuyo
+        * stock activo es menor o igual al mínimo (incluye stock en cero).
+        */
+       @Query("SELECT p.id, p.nombre, " +
+                     "COALESCE(SUM(CASE WHEN l.estado = 'activo' THEN l.cantidad ELSE 0 END), 0), " +
+                     "p.stockMinimo " +
+                     "FROM Producto p LEFT JOIN p.lotes l " +
+                     "GROUP BY p.id, p.nombre, p.stockMinimo " +
+                     "HAVING COALESCE(SUM(CASE WHEN l.estado = 'activo' THEN l.cantidad ELSE 0 END), 0) <= p.stockMinimo")
+       List<Object[]> findProductosParaAlertaStockBajo();
+
        // ==============================
        // CONSULTAS DE AGREGACIÓN
        // ==============================

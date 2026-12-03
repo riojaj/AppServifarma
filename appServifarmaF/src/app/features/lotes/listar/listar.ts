@@ -115,6 +115,14 @@ export class ListarComponent implements OnInit, OnDestroy {
       this.cargarLotes();
     });
 
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+      const lote = params.get('lote');
+      if (lote) {
+        this.filtroProducto = lote;
+        this.buscar();
+      }
+    });
+
     this.cdr.detectChanges();
   }
 

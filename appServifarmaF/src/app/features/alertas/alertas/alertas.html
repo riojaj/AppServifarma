@@ -1,236 +1,266 @@
-<div class="container-fluid mt-4">
-
-  <!-- ======== ENCABEZADO ======== -->
-  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
-    <div>
-      <h2 class="fw-bold mb-0" style="color: #1a1a2e;">
-        <i class="bi bi-bell" style="color: #4f46e5;"></i> Alertas de Inventario
-      </h2>
-      <p class="text-muted small mb-0" style="font-weight: 400;">Control de stock y vencimientos</p>
-    </div>
-    <button class="btn-actualizar-profesional" (click)="cargarAlertas()" [disabled]="cargando">
-      <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargando}"></i>
-      <span>{{ cargando ? 'Actualizando...' : 'Actualizar' }}</span>
-    </button>
-  </div>
-
-  <!-- ======== CARGANDO ======== -->
-  <div *ngIf="cargando" class="text-center py-5">
-    <div class="spinner-border text-primary" role="status">
-      <span class="visually-hidden">Cargando...</span>
-    </div>
-  </div>
-
-  <!-- ======== ERROR ======== -->
-  <div *ngIf="!cargando && error" class="alert alert-danger shadow-sm rounded-4">
-    <i class="bi bi-exclamation-triangle me-2"></i>
-    No se pudieron cargar las alertas. Intenta actualizar.
-  </div>
-
-  <div *ngIf="!cargando && !error">
-
-    <!-- ======== TARJETAS DE RESUMEN ======== -->
-    <div class="row g-3 mb-4" *ngIf="resumen">
-      <div class="col-6 col-md-3">
-        <div class="card resumen-card-profesional border-0 h-100 shadow-sm rounded-4">
-          <div class="card-body text-center">
-            <div class="resumen-icon-wrapper" style="background: #fef9e7; color: #f59e0b;">
-              <i class="bi bi-box-seam" style="font-size: 1.8rem;"></i>
-            </div>
-            <div class="fs-3 fw-bold mt-1" style="color: #1a1a2e;">{{ resumen.totalProductosStockBajo }}</div>
-            <div class="text-muted small text-uppercase fw-semibold" style="letter-spacing: 0.5px;">Stock bajo</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3">
-        <div class="card resumen-card-profesional border-0 h-100 shadow-sm rounded-4">
-          <div class="card-body text-center">
-            <div class="resumen-icon-wrapper" style="background: #fde8e8; color: #dc2626;">
-              <i class="bi bi-x-circle" style="font-size: 1.8rem;"></i>
-            </div>
-            <div class="fs-3 fw-bold mt-1" style="color: #1a1a2e;">{{ resumen.totalProductosSinStock }}</div>
-            <div class="text-muted small text-uppercase fw-semibold" style="letter-spacing: 0.5px;">Sin stock</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3">
-        <div class="card resumen-card-profesional border-0 h-100 shadow-sm rounded-4">
-          <div class="card-body text-center">
-            <div class="resumen-icon-wrapper" style="background: #e8f4fd; color: #3b82f6;">
-              <i class="bi bi-hourglass-split" style="font-size: 1.8rem;"></i>
-            </div>
-            <div class="fs-3 fw-bold mt-1" style="color: #1a1a2e;">{{ resumen.totalLotesProximosAVencer }}</div>
-            <div class="text-muted small text-uppercase fw-semibold" style="letter-spacing: 0.5px;">Próximos a vencer
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3">
-        <div class="card resumen-card-profesional border-0 h-100 shadow-sm rounded-4">
-          <div class="card-body text-center">
-            <div class="resumen-icon-wrapper" style="background: #e6f7e6; color: #16a34a;">
-              <i class="bi bi-check-circle" style="font-size: 1.8rem;"></i>
-            </div>
-            <div class="fs-3 fw-bold mt-1" style="color: #1a1a2e;">{{ resumen.totalLotesActivosConStock }}</div>
-            <div class="text-muted small text-uppercase fw-semibold" style="letter-spacing: 0.5px;">Lotes activos</div>
-          </div>
-        </div>
+<div class="page">
+  <header class="page-header">
+    <div class="title-wrap">
+      <div class="title-icon"><i class="bi bi-bell"></i></div>
+      <div>
+        <h1>Centro de alertas</h1>
+        <p>Stock, vencimientos, reposición y caja en una sola bandeja.</p>
       </div>
     </div>
+    <div class="header-actions">
+      <button type="button" class="btn-soft" (click)="cargarTodo()" [disabled]="cargando || procesando">
+        <i class="bi bi-arrow-clockwise" [ngClass]="{ spin: cargando }"></i>
+        Actualizar
+      </button>
+    </div>
+  </header>
 
-    <!-- ======== FILTROS ======== -->
-    <div class="row g-3 mb-4 align-items-end">
-      <!-- Búsqueda -->
-      <div class="col-md-4">
-        <div class="input-group shadow-sm" style="border-radius: 30px; overflow: hidden; border: 1px solid #e5e7eb;">
-          <span class="input-group-text bg-white border-0" style="border-radius: 30px 0 0 30px; padding-right: 0;">
-            <i class="bi bi-search text-muted" style="font-size: 1rem;"></i>
-          </span>
-          <input type="text" class="form-control border-0"
-            style="border-radius: 0 30px 30px 0; background: white; padding: 0.6rem 1.2rem 0.6rem 0.8rem;"
-            placeholder="Buscar por producto..." [(ngModel)]="filtroTexto" (input)="aplicarFiltros()">
-        </div>
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-icon info"><i class="bi bi-bell"></i></div>
+      <div>
+        <span class="kpi-label">Nuevas</span>
+        <strong class="kpi-value">{{ totalNuevas() }}</strong>
+      </div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-icon danger"><i class="bi bi-exclamation-octagon"></i></div>
+      <div>
+        <span class="kpi-label">Críticas</span>
+        <strong class="kpi-value">{{ nuevasPorSeveridad('CRITICA') }}</strong>
+      </div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-icon warning"><i class="bi bi-exclamation-triangle"></i></div>
+      <div>
+        <span class="kpi-label">Altas</span>
+        <strong class="kpi-value">{{ nuevasPorSeveridad('ALTA') }}</strong>
+      </div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-icon success"><i class="bi bi-check2-circle"></i></div>
+      <div>
+        <span class="kpi-label">Resueltas hoy</span>
+        <strong class="kpi-value">{{ resueltasHoy }}</strong>
+      </div>
+    </div>
+  </section>
+
+  <section class="card-box">
+    <div class="filters">
+      <div class="buscador">
+        <i class="bi bi-search"></i>
+        <input
+          type="search"
+          placeholder="Buscar título o mensaje…"
+          [(ngModel)]="filtros.busqueda"
+          (ngModelChange)="onBusqueda($event)"
+        />
       </div>
 
-      <!-- Selector de Estado -->
-      <div class="col-md-3">
-        <div class="select-wrapper">
-          <i class="bi bi-funnel text-muted select-icon"></i>
-          <select class="form-select select-estilo" [(ngModel)]="filtroEstado" (change)="aplicarFiltros()">
-            <option value="">Todos los estados</option>
-            <option value="critico">🔴 Crítico (≤7 días)</option>
-            <option value="advertencia">🟡 Advertencia (≤30 días)</option>
-            <option value="normal">🟢 Normal (>30 días)</option>
-          </select>
-        </div>
-      </div>
+      <select
+        class="filtro"
+        aria-label="Filtrar por severidad"
+        [(ngModel)]="filtros.severidad"
+        (ngModelChange)="cambiarSeveridad($event)"
+      >
+        <option *ngFor="let severidad of severidades" [value]="severidad.valor">
+          {{ severidad.etiqueta }}
+        </option>
+      </select>
 
-      <!-- Selector de Categoría -->
-      <div class="col-md-3">
-        <div class="select-wrapper">
-          <i class="bi bi-tags text-muted select-icon"></i>
-          <select class="form-select select-estilo" [(ngModel)]="filtroCategoria" (change)="aplicarFiltros()">
-            <option value="">Todas las categorías</option>
-            <option *ngFor="let cat of categorias" [value]="cat">{{ cat }}</option>
-          </select>
-        </div>
-      </div>
+      <select
+        class="filtro"
+        aria-label="Filtrar por estado"
+        [(ngModel)]="filtros.estado"
+        (ngModelChange)="cambiarEstado($event)"
+      >
+        <option *ngFor="let estado of estados" [value]="estado.valor">
+          {{ estado.etiqueta }}
+        </option>
+      </select>
 
-      <!-- Botón Limpiar -->
-      <div class="col-md-2">
-        <button class="btn btn-limpiar w-100" (click)="limpiarFiltros()">
-          <i class="bi bi-arrow-counterclockwise me-1"></i> Limpiar
+      <select
+        class="filtro"
+        aria-label="Filtrar por tipo"
+        [(ngModel)]="filtros.tipo"
+        (ngModelChange)="cambiarTipo($event)"
+      >
+        <option *ngFor="let tipo of tiposVisibles" [value]="tipo.valor">
+          {{ tipo.etiqueta }}
+        </option>
+      </select>
+
+      <button type="button" class="btn-link" *ngIf="hayFiltros" (click)="limpiarFiltros()">
+        <i class="bi bi-x-circle"></i> Limpiar
+      </button>
+    </div>
+
+    <div class="acciones-barra">
+      <div class="seleccion-info">
+        <strong>{{ seleccionados.size }}</strong> seleccionada(s)
+        <span class="separador">·</span>
+        {{ totalRegistros }} alerta(s)
+      </div>
+      <div class="acciones-grupo">
+        <button
+          type="button"
+          class="btn-soft btn-sm"
+          [disabled]="seleccionados.size === 0 || procesando"
+          (click)="marcarSeleccionadas()"
+        >
+          <i class="bi bi-check2"></i> Marcar leídas
+        </button>
+        <button
+          type="button"
+          class="btn-soft btn-sm"
+          *ngIf="esAdmin"
+          [disabled]="seleccionados.size === 0 || procesando"
+          (click)="resolverSeleccionadas()"
+        >
+          <i class="bi bi-check2-all"></i> Resolver
+        </button>
+        <button
+          type="button"
+          class="btn-main btn-sm"
+          [disabled]="procesando || totalNuevas() === 0"
+          (click)="marcarTodas()"
+        >
+          <span *ngIf="procesando" class="spinner-border spinner-border-sm"></span>
+          <i *ngIf="!procesando" class="bi bi-check2-all"></i>
+          Marcar todas leídas
         </button>
       </div>
     </div>
-    <!-- ======== VENCIMIENTOS POR MES ======== -->
-    <div class="row g-3 mb-4">
-      <div class="col-md-12">
-        <div class="card border-0 shadow-sm rounded-4">
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h6 class="fw-semibold mb-0" style="color: #1a1a2e;">📊 Vencimientos por mes</h6>
-              <span class="badge bg-light text-dark rounded-pill">Total: {{ mesesVencimiento.reduce((acc, m) => acc +
-                m.cantidad, 0) }}</span>
-            </div>
-            <div class="d-flex gap-2 flex-wrap justify-content-between align-items-end" style="min-height: 60px;">
-              <div *ngFor="let mes of mesesVencimiento" class="text-center" style="flex: 1; min-width: 28px;">
-                <div class="small text-muted" style="font-size: 0.65rem;">{{ mes.nombre }}</div>
-                <div class="position-relative"
-                  style="height: 50px; display: flex; align-items: flex-end; justify-content: center;">
-                  <div class="barra-mes-profesional"
-                    [style.height.%]="mes.cantidad > 0 ? (mes.cantidad / maxMeses * 80) + 10 : 0" [ngClass]="{
-                         'bg-danger': mes.cantidad > 5,
-                         'bg-warning': mes.cantidad > 2 && mes.cantidad <= 5,
-                         'bg-info': mes.cantidad > 0 && mes.cantidad <= 2,
-                         'bg-light': mes.cantidad === 0
-                       }">
-                  </div>
-                </div>
-                <div class="small fw-bold" style="font-size: 0.7rem; color: #1a1a2e;">{{ mes.cantidad }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
+
+    <div *ngIf="cargando" class="skeleton-wrap">
+      <div *ngFor="let fila of esqueleto" class="skeleton-row">
+        <span class="skeleton sk-check"></span>
+        <span class="skeleton sk-alerta"></span>
+        <span class="skeleton sk-cell"></span>
+        <span class="skeleton sk-cell"></span>
+        <span class="skeleton sk-state"></span>
+        <span class="skeleton sk-actions"></span>
       </div>
     </div>
 
-    <!-- ======== TABLA CON PAGINACIÓN ======== -->
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-      <div class="card-body p-0">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" style="font-size: 0.9rem;">
-            <thead class="table-light" style="border-bottom: 2px solid #e9ecef;">
+    <ng-container *ngIf="!cargando">
+      <div *ngIf="alertas.length === 0" class="empty">
+        <div class="empty-icon"><i class="bi bi-check2-circle"></i></div>
+        <h3>{{ hayFiltros ? 'Sin resultados' : 'No hay alertas pendientes' }}</h3>
+        <p>
+          {{
+            hayFiltros
+              ? 'Prueba con otros filtros o limpia la búsqueda.'
+              : 'Todo está en orden. Las nuevas alertas aparecerán aquí automáticamente.'
+          }}
+        </p>
+        <button type="button" class="btn-soft" *ngIf="hayFiltros" (click)="limpiarFiltros()">
+          Limpiar filtros
+        </button>
+      </div>
+
+      <ng-container *ngIf="alertas.length > 0">
+        <div class="table-wrap">
+          <table class="tabla">
+            <thead>
               <tr>
-                <th style="padding: 0.8rem 0.6rem; font-weight: 600; color: #475569;">Estado</th>
-                <th style="padding: 0.8rem 0.6rem; font-weight: 600; color: #475569;">Producto</th>
-                <th style="padding: 0.8rem 0.6rem; font-weight: 600; color: #475569;">Lote</th>
-                <th style="padding: 0.8rem 0.6rem; font-weight: 600; color: #475569;">Stock</th>
-                <th style="padding: 0.8rem 0.6rem; font-weight: 600; color: #475569;">Fecha Venc.</th>
-                <th style="padding: 0.8rem 0.6rem; font-weight: 600; color: #475569;" class="text-center">Acciones</th>
+                <th class="check-col">
+                  <input
+                    type="checkbox"
+                    class="form-check-input"
+                    aria-label="Seleccionar alertas de esta página"
+                    [checked]="todosSeleccionados"
+                    [disabled]="alertas.length === 0"
+                    (change)="toggleTodos($event)"
+                  />
+                </th>
+                <th>Alerta</th>
+                <th>Tipo</th>
+                <th>Referencia</th>
+                <th>Creada</th>
+                <th class="center">Estado</th>
+                <th class="center">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngIf="alertasPaginadas.length === 0">
-                <td colspan="6" class="text-center py-4 text-muted">
-                  <i class="bi bi-check2-circle display-6 d-block mb-2 text-success"></i>
-                  No hay alertas que coincidan con los filtros.
+              <tr
+                *ngFor="let alerta of alertas; trackBy: trackByAlerta"
+                [class.fila-nueva]="alerta.estado === 'nueva'"
+                [class.fila-seleccionada]="seleccionados.has(alerta.id)"
+              >
+                <td class="check-col">
+                  <input
+                    type="checkbox"
+                    class="form-check-input"
+                    [checked]="seleccionados.has(alerta.id)"
+                    [disabled]="!puedeSeleccionar(alerta)"
+                    (change)="toggleSeleccion(alerta, $event)"
+                  />
                 </td>
-              </tr>
-              <tr *ngFor="let alerta of alertasPaginadas" [ngClass]="{
-                    'table-danger': alerta.diasRestantes !== undefined && alerta.diasRestantes < 0,
-                    'table-warning': alerta.diasRestantes !== undefined && alerta.diasRestantes >= 0 && alerta.diasRestantes <= 7
-                  }">
-                <!-- Estado -->
-                <td style="padding: 0.6rem 0.5rem;">
-                  <span class="badge rounded-pill" [ngClass]="alerta.diasRestantes === undefined ? 'badge-normal' :
-                                   alerta.diasRestantes < 0 ? 'badge-vencido' :
-                                   alerta.diasRestantes <= 7 ? 'badge-critico' :
-                                   alerta.diasRestantes <= 30 ? 'badge-advertencia' : 'badge-normal'"
-                    style="padding: 0.4rem 1rem; font-weight: 500;">
-                    {{ alerta.diasRestantes === undefined ? 'Normal' :
-                    alerta.diasRestantes < 0 ? 'Vencido' : alerta.diasRestantes <=7 ? 'Crítico' : alerta.diasRestantes
-                      <=30 ? 'Advertencia' : 'Normal' }} </span>
+                <td>
+                  <div class="alerta-celda">
+                    <span class="alerta-icono" [ngClass]="claseSeveridad(alerta.severidad)">
+                      <i class="bi" [ngClass]="iconoTipo(alerta.tipo)"></i>
+                    </span>
+                    <div class="alerta-texto">
+                      <button
+                        type="button"
+                        class="alerta-titulo"
+                        (click)="abrirAlerta(alerta, $event)"
+                      >
+                        {{ alerta.titulo }}
+                      </button>
+                      <span class="alerta-mensaje">{{ alerta.mensaje || 'Sin detalle adicional.' }}</span>
+                      <span class="severidad-badge" [ngClass]="claseSeveridad(alerta.severidad)">
+                        {{ etiquetaSeveridad(alerta.severidad) }}
+                      </span>
+                    </div>
+                  </div>
                 </td>
-                <!-- Producto -->
-                <td style="padding: 0.6rem 0.5rem;">
-                  <span class="fw-semibold">{{ alerta.productoNombre }}</span>
-                </td>
-                <!-- Lote -->
-                <td style="padding: 0.6rem 0.5rem;">
-                  <code
-                    style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px;">{{ alerta.loteId || 'N/A' }}</code>
-                </td>
-                <!-- Stock -->
-                <td style="padding: 0.6rem 0.5rem;">
-                  <span class="fw-bold" [class.text-danger]="(alerta.cantidad || 0) <= 3">
-                    {{ alerta.cantidad || 0 }}
+                <td>
+                  <span class="tipo-chip">
+                    <i class="bi" [ngClass]="iconoTipo(alerta.tipo)"></i>
+                    {{ etiquetaTipo(alerta.tipo) }}
                   </span>
                 </td>
-                <!-- Fecha Vencimiento -->
-                <td style="padding: 0.6rem 0.5rem;">
-                  {{ alerta.fechaVencimiento | date:'dd/MM/yyyy' }}
-                  <span *ngIf="alerta.diasRestantes !== undefined" class="badge ms-1" [ngClass]="{
-                          'badge-vencido': alerta.diasRestantes < 0,
-                          'badge-critico': alerta.diasRestantes >= 0 && alerta.diasRestantes <= 7,
-                          'badge-advertencia': alerta.diasRestantes > 7 && alerta.diasRestantes <= 30,
-                          'badge-normal': alerta.diasRestantes > 30
-                        }" style="font-size: 0.65rem; padding: 0.25rem 0.6rem;">
-                    {{ alerta.diasRestantes < 0 ? 'Vencido' : alerta.diasRestantes + ' días' }} </span>
+                <td class="muted">{{ referenciaTexto(alerta) }}</td>
+                <td class="nowrap">{{ alerta.fechaCreacion | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td class="center">
+                  <span class="estado-badge" [ngClass]="claseEstado(alerta.estado)">
+                    {{ etiquetaEstado(alerta.estado) }}
+                  </span>
                 </td>
-                <!-- Acciones -->
-                <td style="padding: 0.6rem 0.5rem;">
-                  <div class="d-flex justify-content-center gap-1">
-                    <a class="btn btn-sm btn-outline-primary rounded-circle" title="Ver producto"
-                      [routerLink]="['/productos', 'editar', alerta.productoId]"
-                      style="width: 32px; height: 32px; padding: 0;">
-                      <i class="bi bi-eye"></i>
-                    </a>
-                    <a *ngIf="alerta.tipo === 'proximo_vencer'" class="btn btn-sm btn-outline-warning rounded-circle"
-                      title="Ver lote" [routerLink]="['/lotes', 'editar', alerta.loteId]"
-                      style="width: 32px; height: 32px; padding: 0;">
-                      <i class="bi bi-box"></i>
-                    </a>
+                <td>
+                  <div class="acciones-fila">
+                    <button
+                      type="button"
+                      class="btn-accion"
+                      title="Abrir módulo relacionado"
+                      (click)="abrirAlerta(alerta, $event)"
+                    >
+                      <i class="bi bi-arrow-up-right"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-accion"
+                      title="Marcar como leída"
+                      *ngIf="alerta.estado === 'nueva'"
+                      [disabled]="procesando"
+                      (click)="marcarUna(alerta, $event)"
+                    >
+                      <i class="bi bi-envelope-open"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-accion btn-accion-success"
+                      title="Resolver alerta"
+                      *ngIf="esAdmin && alerta.estado !== 'resuelta'"
+                      [disabled]="procesando"
+                      (click)="resolverUna(alerta, $event)"
+                    >
+                      <i class="bi bi-check2"></i>
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -238,35 +268,42 @@
           </table>
         </div>
 
-        <!-- ======== PAGINACIÓN ======== -->
-        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-top"
-          *ngIf="alertasVisibles.length > 0">
-          <div>
-            <span class="text-muted small">
-              Mostrando {{ (paginaActual - 1) * registrosPorPagina + 1 }} -
-              {{ Math.min(paginaActual * registrosPorPagina, alertasVisibles.length) }}
-              de {{ alertasVisibles.length }} alertas
-            </span>
+        <footer class="table-footer">
+          <div class="page-info">
+            {{ desdeRegistro }}–{{ hastaRegistro }} de {{ totalRegistros }} alerta(s)
           </div>
-          <div class="btn-group" *ngIf="totalPaginas > 1">
-            <button class="btn btn-sm btn-outline-secondary" (click)="cambiarPagina(paginaActual - 1)"
-              [disabled]="paginaActual === 1" style="border-radius: 20px 0 0 20px;">
+          <div class="pager">
+            <button type="button" (click)="irPagina(filtros.pagina - 1)" [disabled]="filtros.pagina === 0">
               <i class="bi bi-chevron-left"></i>
             </button>
-            <button class="btn btn-sm btn-outline-secondary"
-              *ngFor="let p of [].constructor(totalPaginas); let i = index" (click)="cambiarPagina(i + 1)"
-              [class.active]="paginaActual === i + 1" style="border-radius: 0;">
-              {{ i + 1 }}
+            <button
+              type="button"
+              *ngFor="let pagina of paginas()"
+              [class.actual]="pagina === filtros.pagina"
+              (click)="irPagina(pagina)"
+            >
+              {{ pagina + 1 }}
             </button>
-            <button class="btn btn-sm btn-outline-secondary" (click)="cambiarPagina(paginaActual + 1)"
-              [disabled]="paginaActual === totalPaginas" style="border-radius: 0 20px 20px 0;">
+            <button
+              type="button"
+              (click)="irPagina(filtros.pagina + 1)"
+              [disabled]="filtros.pagina >= totalPaginas - 1"
+            >
               <i class="bi bi-chevron-right"></i>
             </button>
           </div>
-        </div>
-      </div>
-    </div>
-
-  </div>
-
+          <select
+            class="filtro tamano"
+            aria-label="Alertas por página"
+            [ngModel]="filtros.tamano"
+            (ngModelChange)="cambiarTamano($event)"
+          >
+            <option [ngValue]="10">10 por página</option>
+            <option [ngValue]="20">20 por página</option>
+            <option [ngValue]="50">50 por página</option>
+          </select>
+        </footer>
+      </ng-container>
+    </ng-container>
+  </section>
 </div>

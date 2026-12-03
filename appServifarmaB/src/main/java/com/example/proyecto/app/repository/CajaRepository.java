@@ -53,5 +53,12 @@ public interface CajaRepository extends JpaRepository<Caja, Integer> {
      */
     @Query("SELECT c FROM Caja c LEFT JOIN FETCH c.ventas WHERE c.id = :id")
     Optional<Caja> findByIdWithVentas(@Param("id") Integer id);
+
+    /**
+     * IDs de cajas abiertas desde antes del límite indicado (RF06).
+     */
+    @Query("SELECT c.id FROM Caja c WHERE c.estado = :estado AND c.fechaApertura <= :limite")
+    List<Integer> findIdsAbiertasAntesDe(@Param("estado") EstadoCaja estado,
+                                         @Param("limite") LocalDateTime limite);
     
 }
