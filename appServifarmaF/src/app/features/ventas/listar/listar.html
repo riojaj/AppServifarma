@@ -99,6 +99,13 @@
                     <i class="bi bi-printer"></i>
                   </button>
 
+                  <!-- Devolver / anular (RF32) -->
+                  <button *ngIf="venta.estado === 'completada'" class="btn btn-outline-success btn-sm rounded-circle"
+                    title="Devolver o anular venta" style="width: 32px; height: 32px; padding: 0;"
+                    (click)="irDevolver(venta.id!)">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                  </button>
+
                   <!-- Anular -->
                   <button *ngIf="venta.estado === 'completada'" class="btn btn-outline-danger btn-sm rounded-circle"
                     title="Anular" style="width: 32px; height: 32px; padding: 0;" [disabled]="anulando"

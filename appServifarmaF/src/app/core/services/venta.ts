@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { Venta, VentaRequest } from '../models/venta.model';
+import { CobroPago, Venta, VentaRequest } from '../models/venta.model';
 
 @Injectable({
   providedIn: 'root'
@@ -22,6 +22,11 @@ export class VentaService {
 
   obtener(id: number): Observable<Venta> {
     return this.http.get<Venta>(`${this.apiUrl}/${id}`);
+  }
+
+  /** Pagos registrados de una venta (RF35/RF32). */
+  listarPagos(id: number): Observable<CobroPago[]> {
+    return this.http.get<CobroPago[]>(`${this.apiUrl}/${id}/pagos`);
   }
 
   listar(usuarioId?: number): Observable<Venta[]> {

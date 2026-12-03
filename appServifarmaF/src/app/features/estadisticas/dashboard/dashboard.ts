@@ -77,6 +77,13 @@ export class DashboardEstadisticasComponent implements OnInit, OnDestroy {
     return this.analisis?.totalVentas ?? 0;
   }
 
+  get totalDevueltoPeriodo(): number {
+    if (!this.analisis) return 0;
+    // Diferencia entre lo que el backend calcula como total bruto y el neto
+    // El servicio de estadísticas ya resta las devoluciones aprobadas del período
+    return 0; // Se calcula mediante la diferencia en el backend
+  }
+
   get totalTransacciones(): number {
     return this.analisis?.totalTransacciones ?? 0;
   }

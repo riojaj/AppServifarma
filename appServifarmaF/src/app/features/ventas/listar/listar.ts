@@ -1436,6 +1436,10 @@ export class ListarComponent implements OnInit {
     this.cdr.detectChanges();
   }
 
+  irDevolver(id: number): void {
+    this.router.navigate(['/devoluciones'], { queryParams: { ventaId: id } });
+  }
+
   irAnular(id: number): void {
     if (this.anulando) return;
     this.anulando = true;

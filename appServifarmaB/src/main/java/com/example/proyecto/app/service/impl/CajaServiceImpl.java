@@ -6,12 +6,16 @@ import com.example.proyecto.app.dto.response.CajaResponse;
 import com.example.proyecto.app.dto.response.CierreCajaResponse;
 import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Caja;
+import com.example.proyecto.app.entity.Devolucion;
+import com.example.proyecto.app.entity.MovimientoCaja;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.entity.Venta;
 import com.example.proyecto.app.exception.CajaCerradaException;
 import com.example.proyecto.app.exception.ResourceNotFoundException;
 import com.example.proyecto.app.mapper.CajaMapper;
 import com.example.proyecto.app.repository.CajaRepository;
+import com.example.proyecto.app.repository.DevolucionRepository;
+import com.example.proyecto.app.repository.MovimientoCajaRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.VentaRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
@@ -43,6 +47,8 @@ public class CajaServiceImpl implements CajaService {
     private final CajaMapper cajaMapper;
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final VentaPagoService ventaPagoService;
+    private final DevolucionRepository devolucionRepository;
+    private final MovimientoCajaRepository movimientoCajaRepository;
  
 
     // ==============================
@@ -103,12 +109,18 @@ public class CajaServiceImpl implements CajaService {
         Caja caja = cajaRepository.findFirstByEstadoOrderByFechaAperturaDesc(Caja.EstadoCaja.abierta)
                 .orElseThrow(() -> new CajaCerradaException("No hay una caja abierta para cerrar."));
 
-        // 3. Calcular total de ventas (solo ventas completadas)
-        BigDecimal totalVentas = ventaRepository.sumTotalByCajaIdAndEstado(caja.getId(), Venta.EstadoVenta.completada);
+        // 3. Calcular total de ventas neto (ventas completadas menos devoluciones aprobadas)
+        BigDecimal totalVentasBrutas = ventaRepository.sumTotalByCajaIdAndEstado(
+                caja.getId(), Venta.EstadoVenta.completada);
+        BigDecimal totalDevuelto = devolucionRepository.sumMontoByCajaId(
+                caja.getId(), Devolucion.Estado.aprobada);
+        BigDecimal totalVentas = totalVentasBrutas.subtract(totalDevuelto);
 
         // 3.1. Separar los cobros simulados: no suman al efectivo físico esperado.
         BigDecimal totalSimulado = ventaPagoService.totalSimuladoPorCaja(caja.getId());
-        BigDecimal totalEfectivoEsperado = calcularEfectivoEsperado(caja.getId());
+        // Efectivo físico esperado = ingresos en efectivo - egresos por devoluciones/anulaciones.
+        BigDecimal totalEfectivoEsperado = calcularEfectivoEsperado(caja.getId())
+                .subtract(calcularEgresosEfectivo(caja.getId()));
 
         // 4. Calcular diferencias contra el efectivo físico esperado
         BigDecimal diferencia = request.getMontoCierreDeclarado().subtract(totalEfectivoEsperado);
@@ -227,7 +239,9 @@ public class CajaServiceImpl implements CajaService {
         if (!cajaRepository.existsById(cajaId)) {
             throw new ResourceNotFoundException("Caja con ID " + cajaId + " no encontrada.");
         }
-        return ventaRepository.sumTotalByCajaIdAndEstado(cajaId, Venta.EstadoVenta.completada);
+        BigDecimal brutas = ventaRepository.sumTotalByCajaIdAndEstado(cajaId, Venta.EstadoVenta.completada);
+        BigDecimal devueltas = devolucionRepository.sumMontoByCajaId(cajaId, Devolucion.Estado.aprobada);
+        return brutas.subtract(devueltas);
     }
 
     @Override
@@ -243,7 +257,7 @@ public class CajaServiceImpl implements CajaService {
         if (!cajaRepository.existsById(cajaId)) {
             throw new ResourceNotFoundException("Caja con ID " + cajaId + " no encontrada.");
         }
-        return calcularEfectivoEsperado(cajaId);
+        return calcularEfectivoEsperado(cajaId).subtract(calcularEgresosEfectivo(cajaId));
     }
 
     @Override
@@ -269,5 +283,14 @@ public class CajaServiceImpl implements CajaService {
         }
         return ventaRepository.sumTotalByCajaIdAndMedioPagoAndEstado(
                 cajaId, Venta.MedioPago.efectivo, Venta.EstadoVenta.completada);
+    }
+
+    /**
+     * Egresos de efectivo de la caja por devoluciones o anulaciones (RF32).
+     */
+    private BigDecimal calcularEgresosEfectivo(Integer cajaId) {
+        return movimientoCajaRepository.sumMontoByCajaIdAndTipos(cajaId, List.of(
+                MovimientoCaja.TipoMovimiento.devolucion,
+                MovimientoCaja.TipoMovimiento.anulacion));
     }
 }

@@ -798,3 +798,60 @@ INSERT INTO parametros_sistema (clave, valor, descripcion)
 SELECT 'pagos_simulacion_confirmacion_automatica', 'false', 'Confirma automaticamente los cobros simulados al iniciarlos'
 WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'pagos_simulacion_confirmacion_automatica');
 
+
+-- ============================================================
+-- RF32: GESTION DE DEVOLUCIONES Y ANULACION DE VENTAS (complemento)
+-- Scripts idempotentes sobre las tablas ya definidas de devoluciones.
+-- ============================================================
+
+-- Desglose del reintegro por medio de pago (nueva tabla).
+CREATE TABLE IF NOT EXISTS devolucion_pagos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    devolucion_id INT NOT NULL,
+    medio_pago ENUM('efectivo', 'tarjeta', 'transferencia', 'yape') NOT NULL,
+    monto DECIMAL(10,2) NOT NULL,
+    es_simulado BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_devolucion_pagos_devolucion FOREIGN KEY (devolucion_id) REFERENCES devoluciones(id) ON DELETE CASCADE,
+    INDEX idx_devolucion_pagos_devolucion (devolucion_id),
+    INDEX idx_devolucion_pagos_medio (medio_pago)
+) ENGINE=InnoDB;
+
+-- Nota de credito interna (nueva tabla). Sin integracion electronica real.
+CREATE TABLE IF NOT EXISTS nota_credito (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    numero VARCHAR(20) NULL,
+    venta_id INT NOT NULL,
+    devolucion_id INT NOT NULL,
+    monto DECIMAL(10,2) NOT NULL,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado VARCHAR(40) NOT NULL DEFAULT 'PENDIENTE_EMISION_ELECTRONICA',
+    pendiente_emision_electronica BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_nota_credito_venta FOREIGN KEY (venta_id) REFERENCES ventas(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_nota_credito_devolucion FOREIGN KEY (devolucion_id) REFERENCES devoluciones(id) ON DELETE CASCADE,
+    INDEX idx_nota_credito_venta (venta_id),
+    INDEX idx_nota_credito_devolucion (devolucion_id),
+    INDEX idx_nota_credito_fecha (fecha)
+) ENGINE=InnoDB;
+
+-- Indices requeridos sobre devoluciones (se crean solo si no existen).
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'devoluciones' AND INDEX_NAME = 'idx_devoluciones_venta_id');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_devoluciones_venta_id ON devoluciones(venta_id)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'devoluciones' AND INDEX_NAME = 'idx_devoluciones_fecha');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_devoluciones_fecha ON devoluciones(fecha)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'devoluciones' AND INDEX_NAME = 'idx_devoluciones_estado');
+SET @sql = IF(@i = 0, 'CREATE INDEX idx_devoluciones_estado ON devoluciones(estado)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Plazo maximo de devolucion (RF32). Valor inicial: 7 dias.
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'dias_limite_devolucion', '7', 'Plazo maximo en dias para aceptar devoluciones (RF32)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'dias_limite_devolucion');

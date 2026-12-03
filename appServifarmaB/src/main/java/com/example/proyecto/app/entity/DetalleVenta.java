@@ -33,6 +33,14 @@ public class DetalleVenta {
     @Column(nullable = false)
     private Integer cantidad;
 
+    /**
+     * Cantidad ya devuelta de este detalle (RF32). Se acumula con cada
+     * devolución para validar el límite por producto.
+     */
+    @Column(name = "cantidad_devuelta", nullable = false)
+    @Builder.Default
+    private Integer cantidadDevuelta = 0;
+
     @Column(name = "precio_unitario_venta", precision = 10, scale = 2, nullable = false)
     private BigDecimal precioUnitarioVenta;
 

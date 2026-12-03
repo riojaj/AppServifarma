@@ -1,0 +1,800 @@
+<div class="devoluciones-container">
+
+  <!-- ================= ENCABEZADO ================= -->
+  <header class="dev-cabecera">
+    <div class="dev-cabecera-texto">
+      <span class="dev-eyebrow">RF32 · Posventa</span>
+      <h2 class="dev-titulo">
+        <i class="bi bi-arrow-counterclockwise me-2"></i>Devoluciones y anulaciones
+      </h2>
+      <p class="dev-subtitulo">Gestiona devoluciones parciales o la anulación total de una venta.</p>
+    </div>
+    <div class="dev-tabs" *ngIf="!resultado">
+      <button type="button" class="dev-tab" [class.activo]="vista === 'nueva'" (click)="irNueva()">
+        <i class="bi bi-plus-circle me-1"></i>Nueva devolución
+      </button>
+      <button type="button" class="dev-tab" [class.activo]="vista === 'historial'" (click)="irHistorial()">
+        <i class="bi bi-clock-history me-1"></i>Historial
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= STEPPER ================= -->
+  <ol class="dev-stepper" *ngIf="vista === 'nueva' && !resultado">
+    <li [class.activo]="paso === 1" [class.completado]="paso > 1">
+      <span class="dev-stepper-numero"><i *ngIf="paso > 1" class="bi bi-check-lg"></i><ng-container *ngIf="paso === 1">1</ng-container></span>
+      <span class="dev-stepper-texto">Buscar venta</span>
+    </li>
+    <li [class.activo]="paso === 2" [class.completado]="paso > 2">
+      <span class="dev-stepper-numero"><i *ngIf="paso > 2" class="bi bi-check-lg"></i><ng-container *ngIf="paso <= 2">2</ng-container></span>
+      <span class="dev-stepper-texto">Seleccionar devolución</span>
+    </li>
+    <li [class.activo]="paso === 3">
+      <span class="dev-stepper-numero">3</span>
+      <span class="dev-stepper-texto">Autorizar</span>
+    </li>
+  </ol>
+
+  <!-- ============================================================ -->
+  <!-- PASO 1: BUSCAR VENTA -->
+  <!-- ============================================================ -->
+  <section class="dev-card" *ngIf="vista === 'nueva' && !resultado && paso === 1">
+    <div class="dev-card-head">
+      <span class="dev-paso-chip">Paso 1</span>
+      <div>
+        <h3 class="dev-card-titulo">Buscar la venta</h3>
+        <p class="dev-card-desc">Por número de comprobante, fecha o cliente.</p>
+      </div>
+    </div>
+
+    <div class="dev-busqueda-tipos">
+      <button type="button" class="dev-chip" [class.activo]="tipoBusqueda === 'comprobante'"
+        (click)="cambiarTipoBusqueda('comprobante')">
+        <i class="bi bi-upc-scan me-1"></i>Comprobante
+      </button>
+      <button type="button" class="dev-chip" [class.activo]="tipoBusqueda === 'fecha'"
+        (click)="cambiarTipoBusqueda('fecha')">
+        <i class="bi bi-calendar3 me-1"></i>Fecha
+      </button>
+      <button type="button" class="dev-chip" [class.activo]="tipoBusqueda === 'cliente'"
+        (click)="cambiarTipoBusqueda('cliente')">
+        <i class="bi bi-person me-1"></i>Cliente
+      </button>
+    </div>
+
+    <div class="dev-busqueda-campos">
+      <ng-container [ngSwitch]="tipoBusqueda">
+        <div class="dev-campo" *ngSwitchCase="'comprobante'">
+          <label for="busquedaComprobante">N° de comprobante</label>
+          <input id="busquedaComprobante" type="text" class="form-control" placeholder="Ej. 25"
+            [(ngModel)]="busquedaComprobante" (keyup.enter)="aplicarBusqueda()">
+        </div>
+
+        <div class="dev-campo-grupo" *ngSwitchCase="'fecha'">
+          <div class="dev-campo">
+            <label for="busquedaInicio">Desde</label>
+            <input id="busquedaInicio" type="date" class="form-control" [(ngModel)]="busquedaInicio">
+          </div>
+          <div class="dev-campo">
+            <label for="busquedaFin">Hasta</label>
+            <input id="busquedaFin" type="date" class="form-control" [(ngModel)]="busquedaFin">
+          </div>
+        </div>
+
+        <div class="dev-campo" *ngSwitchCase="'cliente'">
+          <label for="busquedaCliente">Nombre del cliente</label>
+          <input id="busquedaCliente" type="text" class="form-control" placeholder="Ej. María"
+            [(ngModel)]="busquedaCliente" (keyup.enter)="aplicarBusqueda()">
+        </div>
+      </ng-container>
+
+      <div class="dev-busqueda-acciones">
+        <button type="button" class="btn dev-btn-primary" (click)="aplicarBusqueda()" [disabled]="cargandoVentas">
+          <span *ngIf="cargandoVentas" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!cargandoVentas" class="bi bi-search me-1"></i>Buscar
+        </button>
+        <button type="button" class="btn dev-btn-ghost" title="Limpiar búsqueda" (click)="limpiarBusqueda()"
+          [disabled]="cargandoVentas">
+          <i class="bi bi-arrow-repeat"></i>
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="errorBusqueda" class="alert alert-danger py-2 mt-3 mb-0" role="alert">
+      <i class="bi bi-exclamation-triangle me-2"></i>{{ errorBusqueda }}
+    </div>
+
+    <div *ngIf="cargandoVenta" class="dev-cargando">
+      <span class="spinner-border spinner-border-sm me-2"></span>Cargando la venta seleccionada...
+    </div>
+
+    <div *ngIf="errorVenta" class="alert alert-danger py-2 mt-3 mb-0" role="alert">
+      <i class="bi bi-exclamation-triangle me-2"></i>{{ errorVenta }}
+    </div>
+
+    <!-- Esqueleto de carga -->
+    <div class="dev-resultados" *ngIf="cargandoVentas">
+      <div class="dev-skeleton-fila" *ngFor="let fila of esqueletoFilas">
+        <span class="dev-skeleton" style="width: 12%;"></span>
+        <span class="dev-skeleton" style="width: 22%;"></span>
+        <span class="dev-skeleton" style="width: 26%;"></span>
+        <span class="dev-skeleton" style="width: 16%;"></span>
+      </div>
+    </div>
+
+    <!-- Estado vacío -->
+    <div class="dev-vacio" *ngIf="!cargandoVentas && ventasFiltradas.length === 0">
+      <i class="bi bi-inbox"></i>
+      <strong>No se encontraron ventas</strong>
+      <span>Prueba con otro comprobante, rango de fechas o cliente.</span>
+    </div>
+
+    <!-- Resultados -->
+    <div class="dev-tabla-scroll" *ngIf="!cargandoVentas && ventasFiltradas.length > 0">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Comprobante</th>
+            <th>Fecha</th>
+            <th>Cliente</th>
+            <th>Vendedor</th>
+            <th>Total</th>
+            <th>Estado</th>
+            <th class="text-end">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let venta of ventasFiltradas">
+            <td class="fw-semibold">#{{ numeroComprobante(venta) }}</td>
+            <td>{{ venta.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ venta.clienteNombre || 'Público general' }}</td>
+            <td>{{ venta.usuarioNombre || ('Usuario ' + venta.usuarioId) }}</td>
+            <td>{{ venta.total | currency:'S/ ':'symbol':'1.2-2' }}</td>
+            <td>
+              <span class="badge rounded-pill" [ngClass]="estadoVentaBadge(venta.estado)">
+                {{ venta.estado | titlecase }}
+              </span>
+            </td>
+            <td class="text-end">
+              <button type="button" class="btn dev-btn-sm" [disabled]="venta.estado === 'anulada' || cargandoVenta"
+                (click)="seleccionarVenta(venta)">
+                <i class="bi bi-arrow-right-circle me-1"></i>
+                {{ venta.estado === 'anulada' ? 'Anulada' : 'Seleccionar' }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- PASO 2: SELECCIONAR DEVOLUCIÓN -->
+  <!-- ============================================================ -->
+  <ng-container *ngIf="vista === 'nueva' && !resultado && paso === 2">
+    <ng-container *ngIf="disponible as disp">
+      <ng-container *ngIf="ventaSeleccionada as venta">
+
+        <!-- Resumen de la venta y pagos -->
+        <div class="dev-grid-resumen">
+          <section class="dev-card">
+            <div class="dev-card-head">
+              <span class="dev-paso-chip">Paso 2</span>
+              <div>
+                <h3 class="dev-card-titulo">Venta #{{ numeroComprobante(venta) }}</h3>
+                <p class="dev-card-desc">Revisa los datos antes de devolver.</p>
+              </div>
+              <span class="badge rounded-pill ms-auto" [ngClass]="estadoVentaBadge(disp.estadoVenta)">
+                {{ disp.estadoVenta | titlecase }}
+              </span>
+            </div>
+
+            <div class="dev-datos-venta">
+              <div><span>Fecha</span><strong>{{ venta.fecha | date:'dd/MM/yyyy HH:mm' }}</strong></div>
+              <div><span>Cliente</span><strong>{{ nombreClienteVenta(venta) }}</strong></div>
+              <div><span>Vendedor</span><strong>{{ venta.usuarioNombre || ('Usuario ' + (venta.usuarioId ?? '-')) }}</strong></div>
+              <div><span>Total de la venta</span><strong>{{ disp.totalVenta | currency:'S/ ':'symbol':'1.2-2' }}</strong></div>
+              <div><span>Ya devuelto</span><strong>{{ disp.montoDevuelto | currency:'S/ ':'symbol':'1.2-2' }}</strong></div>
+            </div>
+
+            <div class="dev-plazo" [class.vencido]="plazoVencido" [class.ultimo-dia]="!plazoVencido && diasRestantes === 0">
+              <i class="bi" [ngClass]="plazoVencido ? 'bi-exclamation-octagon-fill' : (diasRestantes === 0 ? 'bi-hourglass-bottom' : 'bi-clock-history')"></i>
+              <div>
+                <strong>{{ plazoVencido ? 'Plazo vencido' : (diasRestantes === 0 ? 'Último día' : 'Dentro del plazo') }}</strong>
+                <span>{{ textoPlazo }}</span>
+              </div>
+            </div>
+
+            <div *ngIf="disp.anulada" class="alert alert-danger py-2 mt-3 mb-0" role="alert">
+              <i class="bi bi-x-octagon me-2"></i>Esta venta ya está anulada y no admite nuevas devoluciones.
+            </div>
+            <div *ngIf="!disp.anulada && sinProductosDevolvibles" class="alert alert-warning py-2 mt-3 mb-0" role="alert">
+              <i class="bi bi-info-circle me-2"></i>Esta venta ya no tiene productos por devolver.
+            </div>
+          </section>
+
+          <section class="dev-card">
+            <div class="dev-card-simple-head">
+              <h3 class="dev-card-titulo"><i class="bi bi-credit-card me-2"></i>Pagos de la venta</h3>
+              <span class="dev-card-desc">Desglose del cobro original.</span>
+            </div>
+
+            <div *ngIf="pagos.length === 0" class="dev-vacio dev-vacio-compacto">
+              <i class="bi bi-wallet2"></i>
+              <strong>Sin pagos detallados</strong>
+              <span>Se usará el medio de pago de la venta.</span>
+            </div>
+
+            <div class="dev-tabla-scroll" *ngIf="pagos.length > 0">
+              <table class="table table-sm align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Medio</th>
+                    <th>Monto</th>
+                    <th>Estado</th>
+                    <th>Origen</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let pago of pagos">
+                    <td>
+                      <i class="bi me-1" [ngClass]="medioIcono(pago.medioPago)"></i>{{ medioTexto(pago.medioPago) }}
+                    </td>
+                    <td>{{ pago.monto | currency:'S/ ':'symbol':'1.2-2' }}</td>
+                    <td>
+                      <span class="badge rounded-pill" [ngClass]="estadoPagoBadge(pago.estado)">
+                        {{ estadoPagoTexto(pago.estado) }}
+                      </span>
+                    </td>
+                    <td>
+                      <span class="dev-tag" [class.dev-tag-simulado]="pago.esSimulado" [class.dev-tag-real]="!pago.esSimulado">
+                        {{ pago.esSimulado ? 'Simulado' : 'Real' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- Selección de productos -->
+        <section class="dev-card">
+          <div class="dev-card-simple-head">
+            <div>
+              <h3 class="dev-card-titulo"><i class="bi bi-box-seam me-2"></i>¿Qué vas a devolver?</h3>
+              <span class="dev-card-desc">Indica cantidad y estado de cada producto. También puedes anular la venta completa.</span>
+            </div>
+            <div class="dev-acciones-seleccion">
+              <button type="button" class="btn dev-btn-outline" (click)="anularVentaCompleta()"
+                [disabled]="disp.anulada || plazoVencido || sinProductosDevolvibles">
+                <i class="bi bi-x-octagon me-1"></i>Anular venta completa
+              </button>
+              <button type="button" class="btn dev-btn-ghost" title="Limpiar selección" (click)="limpiarSeleccion()">
+                <i class="bi bi-eraser"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="dev-tabla-scroll">
+            <table class="table align-middle dev-tabla-productos mb-0">
+              <thead>
+                <tr>
+                  <th style="width: 44px;"></th>
+                  <th>Producto / lote</th>
+                  <th class="text-center">Vendido</th>
+                  <th class="text-center">Ya devuelto</th>
+                  <th class="text-center">Devolvible</th>
+                  <th class="text-center" style="width: 110px;">Cantidad</th>
+                  <th style="width: 180px;">Estado</th>
+                  <th class="text-end">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let fila of filas" [class.dev-fila-inactiva]="!fila.seleccionado">
+                  <td class="text-center">
+                    <input type="checkbox" class="form-check-input" [(ngModel)]="fila.seleccionado"
+                      (ngModelChange)="onSeleccionChange(fila)"
+                      [disabled]="disp.anulada || plazoVencido || fila.item.cantidadDevolvible <= 0">
+                  </td>
+                  <td>
+                    <span class="dev-producto">{{ fila.item.productoNombre }}</span>
+                    <span class="dev-subtexto">Lote {{ fila.item.lote }} · Vence {{ fila.item.fechaVencimiento | date:'dd/MM/yyyy' }}</span>
+                  </td>
+                  <td class="text-center">{{ fila.item.cantidadVendida }}</td>
+                  <td class="text-center">{{ fila.item.cantidadDevuelta }}</td>
+                  <td class="text-center fw-semibold">{{ fila.item.cantidadDevolvible }}</td>
+                  <td class="text-center">
+                    <input type="number" class="form-control form-control-sm text-center" min="1"
+                      [max]="fila.item.cantidadDevolvible" [(ngModel)]="fila.cantidad"
+                      (ngModelChange)="onCantidadChange(fila)"
+                      [disabled]="!fila.seleccionado || fila.item.cantidadDevolvible <= 0">
+                  </td>
+                  <td>
+                    <ng-container *ngIf="fila.item.loteVencido; else selectorEstado">
+                      <span class="badge text-bg-danger">Vencido</span>
+                      <small class="dev-nota">Lote vencido: no repone stock.</small>
+                    </ng-container>
+                    <ng-template #selectorEstado>
+                      <select class="form-select form-select-sm" [(ngModel)]="fila.estado"
+                        (ngModelChange)="onEstadoChange(fila)" [disabled]="!fila.seleccionado">
+                        <option value="APTO">Apto</option>
+                        <option value="DANADO">Dañado / Vencido</option>
+                      </select>
+                      <small class="dev-nota" *ngIf="fila.estado === 'APTO'">Sellado y no vencido: vuelve al stock.</small>
+                      <small class="dev-nota" *ngIf="fila.estado !== 'APTO'">Se registra como merma, no vuelve al stock.</small>
+                    </ng-template>
+                  </td>
+                  <td class="text-end fw-semibold">
+                    {{ (fila.seleccionado ? fila.cantidad * fila.item.precioUnitarioVenta : 0) | currency:'S/ ':'symbol':'1.2-2' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Motivo -->
+        <section class="dev-card">
+          <div class="dev-card-simple-head">
+            <div>
+              <h3 class="dev-card-titulo"><i class="bi bi-chat-left-text me-2"></i>Motivo de la devolución <span class="dev-requerido">*</span></h3>
+              <span class="dev-card-desc">Selecciona un motivo frecuente o escribe uno propio.</span>
+            </div>
+          </div>
+
+          <div class="dev-motivos">
+            <button type="button" class="dev-motivo-chip" *ngFor="let motivo of motivosFrecuentes"
+              [class.activo]="motivoSeleccionado === motivo" (click)="seleccionarMotivo(motivo)">
+              {{ motivo }}
+            </button>
+          </div>
+
+          <div class="dev-campo mt-3" *ngIf="motivoSeleccionado === 'Otro'">
+            <label for="motivoOtro">Describe el motivo</label>
+            <textarea id="motivoOtro" class="form-control" rows="2" maxlength="255"
+              placeholder="Escribe el motivo de la devolución" [(ngModel)]="motivoOtro"></textarea>
+            <small class="dev-contador" [class.dev-contador-excedido]="motivoOtro.length > 255">
+              {{ motivoOtro.length }}/255
+            </small>
+          </div>
+
+          <div *ngIf="errorSeleccion" class="alert alert-danger py-2 mt-3 mb-0" role="alert">
+            <i class="bi bi-exclamation-triangle me-2"></i>{{ errorSeleccion }}
+          </div>
+        </section>
+
+        <!-- Resumen antes de confirmar -->
+        <section class="dev-card dev-resumen-final">
+          <div class="dev-card-simple-head">
+            <h3 class="dev-card-titulo"><i class="bi bi-clipboard-check me-2"></i>Resumen antes de confirmar</h3>
+            <span class="dev-card-desc">Así se aplicará la devolución.</span>
+          </div>
+
+          <div class="dev-resumen-numeros">
+            <div class="dev-numero-card destacado">
+              <span>Monto a devolver</span>
+              <strong>{{ montoSeleccionado | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+            </div>
+            <div class="dev-numero-card">
+              <span>Sale de caja (efectivo)</span>
+              <strong>{{ efectivoCaja | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+            </div>
+            <div class="dev-numero-card">
+              <span>Vuelven a stock</span>
+              <strong>{{ unidadesStock }} u.</strong>
+            </div>
+            <div class="dev-numero-card">
+              <span>Van a merma</span>
+              <strong>{{ unidadesMerma }} u.</strong>
+            </div>
+            <div class="dev-numero-card">
+              <span>Nota de crédito</span>
+              <strong>{{ montoSeleccionado > 0 ? 'Sí' : 'No' }}</strong>
+            </div>
+          </div>
+
+          <div class="dev-reparto" *ngIf="repartoPagos.length > 0">
+            <h4>Reintegro por medio de pago</h4>
+            <div class="dev-reparto-fila" *ngFor="let pago of repartoPagos">
+              <span><i class="bi me-1" [ngClass]="medioIcono(pago.medioPago)"></i>{{ medioTexto(pago.medioPago) }}</span>
+              <span *ngIf="pago.esSimulado" class="dev-tag dev-tag-simulado">Simulado</span>
+              <strong>{{ pago.monto | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+            </div>
+          </div>
+
+          <div *ngIf="efectivoCaja > 0" class="dev-hint mt-3">
+            <i class="bi bi-info-circle me-1"></i>
+            La devolución en efectivo requiere una caja abierta al momento de confirmar.
+          </div>
+        </section>
+
+        <div class="dev-acciones-finales">
+          <button type="button" class="btn dev-btn-ghost" (click)="volverBuscar()">
+            <i class="bi bi-arrow-left me-1"></i>Volver
+          </button>
+          <button type="button" class="btn dev-btn-primary dev-btn-lg" (click)="abrirAutorizacion()"
+            [disabled]="!puedeContinuar">
+            <i class="bi bi-shield-lock me-1"></i>Continuar y autorizar
+          </button>
+        </div>
+
+      </ng-container>
+    </ng-container>
+  </ng-container>
+
+  <!-- ============================================================ -->
+  <!-- RESULTADO -->
+  <!-- ============================================================ -->
+  <ng-container *ngIf="resultado as r">
+    <section class="dev-card dev-resultado">
+      <div class="dev-resultado-cabecera">
+        <span class="dev-resultado-icono"><i class="bi bi-check-circle-fill"></i></span>
+        <div>
+          <span class="dev-eyebrow">Operación registrada</span>
+          <h3 class="dev-card-titulo">Devolución #{{ r.id }} registrada correctamente</h3>
+          <p class="dev-card-desc">El stock y la caja se actualizaron según lo indicado.</p>
+        </div>
+      </div>
+
+      <div class="dev-resultado-grid">
+        <div><span>Devolución</span><strong>#{{ r.id }}</strong></div>
+        <div><span>Venta</span><strong>#{{ numeroVenta(r.ventaId) }}</strong></div>
+        <div><span>Monto devuelto</span><strong>{{ r.montoDevuelto | currency:'S/ ':'symbol':'1.2-2' }}</strong></div>
+        <div><span>Tipo</span><strong>{{ r.tipo }}</strong></div>
+        <div>
+          <span>Estado</span>
+          <span class="badge rounded-pill" [ngClass]="estadoDevolucionBadge(r.estado)">
+            {{ estadoDevolucionTexto(r.estado) }}
+          </span>
+        </div>
+        <div>
+          <span>Nota de crédito</span>
+          <ng-container *ngIf="r.notaCredito as nc; else sinNota">
+            <strong>{{ nc.numero }}</strong>
+            <small>{{ nc.pendienteEmisionElectronica ? 'Pendiente de emisión electrónica' : nc.estado }}</small>
+          </ng-container>
+          <ng-template #sinNota><strong>No aplica</strong></ng-template>
+        </div>
+      </div>
+
+      <div class="dev-tabla-scroll mt-3">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Lote</th>
+              <th class="text-center">Cantidad</th>
+              <th>Estado</th>
+              <th>Destino</th>
+              <th class="text-end">Importe</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of r.detalles">
+              <td>{{ item.productoNombre }}</td>
+              <td>{{ item.lote }}</td>
+              <td class="text-center">{{ item.cantidad }}</td>
+              <td>{{ estadoProductoTexto(item.estadoProducto) }}</td>
+              <td>{{ destinoTexto(item.destino) }}</td>
+              <td class="text-end">{{ item.montoDevuelto | currency:'S/ ':'symbol':'1.2-2' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="dev-reparto mt-3" *ngIf="r.pagos.length > 0">
+        <h4>Reintegro registrado</h4>
+        <div class="dev-reparto-fila" *ngFor="let pago of r.pagos">
+          <span><i class="bi me-1" [ngClass]="medioIcono(pago.medioPago)"></i>{{ medioTexto(pago.medioPago) }}</span>
+          <span *ngIf="pago.esSimulado" class="dev-tag dev-tag-simulado">Simulado</span>
+          <strong>{{ pago.monto | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+        </div>
+      </div>
+
+      <div class="dev-acciones-finales">
+        <button type="button" class="btn dev-btn-ghost" (click)="irHistorial()">
+          <i class="bi bi-clock-history me-1"></i>Ver historial
+        </button>
+        <button type="button" class="btn dev-btn-ghost" (click)="nuevaDevolucion()">
+          <i class="bi bi-plus-circle me-1"></i>Nueva devolución
+        </button>
+        <button type="button" class="btn dev-btn-primary" (click)="exportarComprobantePDF()" [disabled]="generandoPDF">
+          <span *ngIf="generandoPDF" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!generandoPDF" class="bi bi-file-earmark-pdf me-1"></i>
+          {{ generandoPDF ? 'Generando...' : 'Imprimir / Descargar comprobante' }}
+        </button>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ============================================================ -->
+  <!-- HISTORIAL -->
+  <!-- ============================================================ -->
+  <ng-container *ngIf="vista === 'historial'">
+    <section class="dev-card">
+      <div class="dev-card-simple-head">
+        <div>
+          <h3 class="dev-card-titulo"><i class="bi bi-clock-history me-2"></i>Historial de devoluciones</h3>
+          <span class="dev-card-desc">Filtra, revisa el detalle y descarga comprobantes.</span>
+        </div>
+        <button type="button" class="btn dev-btn-primary" (click)="irNueva()">
+          <i class="bi bi-plus-circle me-1"></i>Nueva devolución
+        </button>
+      </div>
+
+      <div class="dev-filtros">
+        <div class="dev-campo">
+          <label for="histInicio">Desde</label>
+          <input id="histInicio" type="date" class="form-control form-control-sm" [(ngModel)]="filtroHistorial.inicio"
+            (change)="aplicarFiltrosHistorial()">
+        </div>
+        <div class="dev-campo">
+          <label for="histFin">Hasta</label>
+          <input id="histFin" type="date" class="form-control form-control-sm" [(ngModel)]="filtroHistorial.fin"
+            (change)="aplicarFiltrosHistorial()">
+        </div>
+        <div class="dev-campo">
+          <label for="histEstado">Estado</label>
+          <select id="histEstado" class="form-select form-select-sm" [(ngModel)]="filtroHistorial.estado"
+            (change)="aplicarFiltrosHistorial()">
+            <option value="">Todos</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="aprobada">Aprobada</option>
+            <option value="rechazada">Rechazada</option>
+          </select>
+        </div>
+        <div class="dev-campo">
+          <label for="histProducto">Producto</label>
+          <select id="histProducto" class="form-select form-select-sm" [(ngModel)]="filtroHistorial.productoId"
+            (change)="aplicarFiltrosHistorial()">
+            <option [ngValue]="null">Todos</option>
+            <option *ngFor="let producto of productos" [ngValue]="producto.id">{{ producto.nombre }}</option>
+          </select>
+        </div>
+        <div class="dev-campo">
+          <label for="histUsuario">ID usuario</label>
+          <input id="histUsuario" type="number" class="form-control form-control-sm" min="1" placeholder="Todos"
+            [(ngModel)]="filtroHistorial.usuarioId" (change)="aplicarFiltrosHistorial()">
+        </div>
+        <div class="dev-campo dev-campo-busqueda">
+          <label for="histTexto">Búsqueda</label>
+          <input id="histTexto" type="text" class="form-control form-control-sm"
+            placeholder="Devolución, venta, motivo, producto..." [(ngModel)]="filtroHistorial.texto">
+        </div>
+        <div class="dev-filtros-acciones">
+          <button type="button" class="btn dev-btn-primary btn-sm" (click)="aplicarFiltrosHistorial()"
+            [disabled]="cargandoHistorial">
+            <span *ngIf="cargandoHistorial" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!cargandoHistorial" class="bi bi-search me-1"></i>Buscar
+          </button>
+          <button type="button" class="btn dev-btn-ghost btn-sm" (click)="limpiarFiltrosHistorial()"
+            [disabled]="cargandoHistorial">
+            <i class="bi bi-arrow-repeat"></i>
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="errorHistorial" class="alert alert-danger py-2 mt-3 mb-0" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i>{{ errorHistorial }}
+      </div>
+
+      <div class="dev-tabla-scroll mt-3" *ngIf="cargandoHistorial">
+        <div class="dev-skeleton-fila" *ngFor="let fila of esqueletoFilas">
+          <span class="dev-skeleton" style="width: 10%;"></span>
+          <span class="dev-skeleton" style="width: 18%;"></span>
+          <span class="dev-skeleton" style="width: 30%;"></span>
+          <span class="dev-skeleton" style="width: 14%;"></span>
+        </div>
+      </div>
+
+      <div class="dev-vacio" *ngIf="!cargandoHistorial && devolucionesFiltradas.length === 0">
+        <i class="bi bi-inbox"></i>
+        <strong>No hay devoluciones para mostrar</strong>
+        <span>Ajusta los filtros o registra una nueva devolución.</span>
+      </div>
+
+      <div class="dev-tabla-scroll" *ngIf="!cargandoHistorial && devolucionesFiltradas.length > 0">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>N°</th>
+              <th>Fecha</th>
+              <th>Tipo</th>
+              <th>Venta</th>
+              <th>Motivo</th>
+              <th>Monto</th>
+              <th>Estado</th>
+              <th>Usuarios</th>
+              <th class="text-end">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let devolucion of devolucionesFiltradas">
+              <td class="fw-semibold">#{{ devolucion.id }}</td>
+              <td>{{ devolucion.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td>
+                <span class="dev-tag" [class.dev-tag-total]="devolucion.tipo === 'TOTAL'"
+                  [class.dev-tag-parcial]="devolucion.tipo !== 'TOTAL'">{{ devolucion.tipo }}</span>
+              </td>
+              <td>#{{ devolucion.ventaId }}</td>
+              <td class="dev-motivo-celda">{{ devolucion.motivo }}</td>
+              <td>{{ devolucion.montoDevuelto | currency:'S/ ':'symbol':'1.2-2' }}</td>
+              <td>
+                <span class="badge rounded-pill" [ngClass]="estadoDevolucionBadge(devolucion.estado)">
+                  {{ estadoDevolucionTexto(devolucion.estado) }}
+                </span>
+              </td>
+              <td class="dev-subtexto">
+                {{ devolucion.usuarioSolicitanteNombre }}
+                <span *ngIf="devolucion.usuarioAutorizadorNombre"> · {{ devolucion.usuarioAutorizadorNombre }}</span>
+              </td>
+              <td class="text-end">
+                <button type="button" class="btn dev-btn-sm" (click)="verDetalle(devolucion)">
+                  <i class="bi bi-eye me-1"></i>Ver
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="dev-paginacion" *ngIf="!cargandoHistorial && totalRegistrosHistorial > 0">
+        <span>{{ rangoHistorialTexto }}</span>
+        <div class="dev-paginacion-controles">
+          <button type="button" class="btn dev-btn-ghost btn-sm" (click)="cambiarPaginaHistorial(paginaHistorial - 1)"
+            [disabled]="paginaHistorial === 0">
+            <i class="bi bi-chevron-left"></i>
+          </button>
+          <span class="dev-pagina-actual">Página {{ paginaHistorial + 1 }} de {{ totalPaginasHistorial || 1 }}</span>
+          <button type="button" class="btn dev-btn-ghost btn-sm" (click)="cambiarPaginaHistorial(paginaHistorial + 1)"
+            [disabled]="paginaHistorial + 1 >= totalPaginasHistorial">
+            <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ============================================================ -->
+  <!-- MODAL AUTORIZACIÓN -->
+  <!-- ============================================================ -->
+  <div class="dev-modal-backdrop" *ngIf="modalAutorizacionAbierto" (click)="cerrarAutorizacion()">
+    <div class="dev-modal" role="dialog" aria-modal="true" aria-label="Autorización de administrador"
+      (click)="$event.stopPropagation()">
+      <div class="dev-modal-cabecera">
+        <span class="dev-modal-icono"><i class="bi bi-shield-lock"></i></span>
+        <div>
+          <span class="dev-eyebrow">Paso 3 · Autorización</span>
+          <h3 class="dev-card-titulo">Confirma con un administrador</h3>
+          <p class="dev-card-desc">
+            Se devolverán {{ montoSeleccionado | currency:'S/ ':'symbol':'1.2-2' }} de la venta
+            #{{ ventaSeleccionada ? numeroComprobante(ventaSeleccionada) : '------' }}.
+          </p>
+        </div>
+        <button type="button" class="btn-close ms-auto" aria-label="Cerrar" (click)="cerrarAutorizacion()"
+          [disabled]="autorizando"></button>
+      </div>
+
+      <div class="dev-modal-cuerpo">
+        <div class="dev-campo" *ngIf="!esAdmin">
+          <label for="usuarioAutorizador">Usuario administrador</label>
+          <input id="usuarioAutorizador" type="text" class="form-control" autocomplete="off"
+            placeholder="Usuario con rol admin" [(ngModel)]="usuarioAutorizador" [disabled]="autorizando">
+        </div>
+
+        <div class="dev-campo">
+          <label for="contrasenaAutorizador">
+            {{ esAdmin ? 'Tu contraseña de administrador' : 'Contraseña del administrador' }}
+          </label>
+          <input id="contrasenaAutorizador" type="password" class="form-control" autocomplete="new-password"
+            placeholder="••••••••" [(ngModel)]="contrasenaAutorizador" [disabled]="autorizando"
+            (keyup.enter)="confirmarAutorizacion()">
+        </div>
+
+        <div class="dev-hint" *ngIf="!esAdmin">
+          <i class="bi bi-info-circle me-1"></i>
+          Un administrador debe autorizar esta operación con su usuario y contraseña.
+        </div>
+
+        <div *ngIf="errorAutorizacion" class="alert alert-danger py-2 mt-3 mb-0" role="alert">
+          <i class="bi bi-exclamation-triangle me-2"></i>{{ errorAutorizacion }}
+        </div>
+      </div>
+
+      <div class="dev-modal-pie">
+        <button type="button" class="btn dev-btn-ghost" (click)="cerrarAutorizacion()" [disabled]="autorizando">
+          Cancelar
+        </button>
+        <button type="button" class="btn dev-btn-primary" (click)="confirmarAutorizacion()"
+          [disabled]="!puedeConfirmarAutorizacion">
+          <span *ngIf="autorizando" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!autorizando" class="bi bi-check2-circle me-1"></i>
+          {{ autorizando ? 'Procesando...' : 'Confirmar devolución' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- MODAL DETALLE DE DEVOLUCIÓN -->
+  <!-- ============================================================ -->
+  <div class="dev-modal-backdrop" *ngIf="devolucionDetalle as detalle" (click)="cerrarDetalle()">
+    <div class="dev-modal dev-modal-lg" role="dialog" aria-modal="true" aria-label="Detalle de devolución"
+      (click)="$event.stopPropagation()">
+      <div class="dev-modal-cabecera">
+        <span class="dev-modal-icono"><i class="bi bi-receipt"></i></span>
+        <div>
+          <span class="dev-eyebrow">Devolución #{{ detalle.id }}</span>
+          <h3 class="dev-card-titulo">Venta #{{ detalle.ventaId }}</h3>
+          <p class="dev-card-desc">{{ detalle.fecha | date:'dd/MM/yyyy HH:mm' }} · {{ detalle.tipo }}</p>
+        </div>
+        <button type="button" class="btn-close ms-auto" aria-label="Cerrar" (click)="cerrarDetalle()"></button>
+      </div>
+
+      <div class="dev-modal-cuerpo">
+        <div class="dev-resultado-grid">
+          <div><span>Monto devuelto</span><strong>{{ detalle.montoDevuelto | currency:'S/ ':'symbol':'1.2-2' }}</strong></div>
+          <div>
+            <span>Estado</span>
+            <span class="badge rounded-pill" [ngClass]="estadoDevolucionBadge(detalle.estado)">
+              {{ estadoDevolucionTexto(detalle.estado) }}
+            </span>
+          </div>
+          <div><span>Solicitó</span><strong>{{ detalle.usuarioSolicitanteNombre }}</strong></div>
+          <div><span>Autorizó</span><strong>{{ detalle.usuarioAutorizadorNombre || '-' }}</strong></div>
+          <div><span>Motivo</span><strong>{{ detalle.motivo }}</strong></div>
+          <div>
+            <span>Nota de crédito</span>
+            <strong>{{ detalle.notaCredito?.numero || 'No aplica' }}</strong>
+          </div>
+        </div>
+
+        <div class="dev-tabla-scroll mt-3">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Lote</th>
+                <th class="text-center">Cantidad</th>
+                <th>Estado</th>
+                <th>Destino</th>
+                <th class="text-end">Importe</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of detalle.detalles">
+                <td>{{ item.productoNombre }}</td>
+                <td>{{ item.lote }}</td>
+                <td class="text-center">{{ item.cantidad }}</td>
+                <td>{{ estadoProductoTexto(item.estadoProducto) }}</td>
+                <td>{{ destinoTexto(item.destino) }}</td>
+                <td class="text-end">{{ item.montoDevuelto | currency:'S/ ':'symbol':'1.2-2' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="dev-reparto mt-3" *ngIf="detalle.pagos.length > 0">
+          <h4>Reintegro</h4>
+          <div class="dev-reparto-fila" *ngFor="let pago of detalle.pagos">
+            <span><i class="bi me-1" [ngClass]="medioIcono(pago.medioPago)"></i>{{ medioTexto(pago.medioPago) }}</span>
+            <span *ngIf="pago.esSimulado" class="dev-tag dev-tag-simulado">Simulado</span>
+            <strong>{{ pago.monto | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="dev-modal-pie">
+        <button type="button" class="btn dev-btn-ghost" (click)="cerrarDetalle()">Cerrar</button>
+        <button type="button" class="btn dev-btn-primary" (click)="exportarComprobantePDF(detalle)"
+          [disabled]="generandoPDF">
+          <span *ngIf="generandoPDF" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!generandoPDF" class="bi bi-file-earmark-pdf me-1"></i>
+          {{ generandoPDF ? 'Generando...' : 'Descargar comprobante' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>

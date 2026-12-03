@@ -8,7 +8,9 @@ import com.example.proyecto.app.dto.projection.ValorPeriodoProjection;
 import com.example.proyecto.app.entity.Venta;
 import com.example.proyecto.app.entity.Venta.EstadoVenta;
 import com.example.proyecto.app.entity.Venta.MedioPago;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -82,6 +84,14 @@ public interface VentaRepository extends JpaRepository<Venta, Integer> {
 
     @Query("SELECT v FROM Venta v JOIN FETCH v.detalles d JOIN FETCH d.lote l JOIN FETCH l.producto p WHERE v.id = :id")
     Optional<Venta> findByIdWithDetalles(@Param("id") Integer id);
+
+    /**
+     * Bloqueo pesimista de la venta para serializar devoluciones concurrentes
+     * (RF32) y validar el límite acumulado dentro de la transacción.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT v FROM Venta v WHERE v.id = :id")
+    Optional<Venta> findByIdForUpdate(@Param("id") Integer id);
 
     @Query("SELECT v FROM Venta v JOIN FETCH v.detalles d JOIN FETCH d.lote l JOIN FETCH l.producto p WHERE v.cliente.id = :clienteId AND v.estado = :estado")
     List<Venta> findByClienteIdWithDetalles(@Param("clienteId") Integer clienteId, @Param("estado") EstadoVenta estado);

@@ -40,6 +40,7 @@ public class ReporteServiceImpl implements ReporteService {
     private final LoteRepository loteRepository;
     private final ProductoRepository productoRepository;
     private final MovimientoStockRepository movimientoStockRepository;
+    private final DevolucionRepository devolucionRepository;
     private final UmbralesRotacionProvider umbralesRotacionProvider;
 
 
@@ -116,11 +117,18 @@ public class ReporteServiceImpl implements ReporteService {
         LocalDateTime inicioDateTime = fechaInicio.atStartOfDay();
         LocalDateTime finDateTime = fechaFin.atTime(23, 59, 59);
 
-        BigDecimal ingresosTotales = ventaRepository.sumTotalByFechaBetweenAndEstado(
+        BigDecimal ingresosBrutos = ventaRepository.sumTotalByFechaBetweenAndEstado(
                 inicioDateTime, finDateTime, Venta.EstadoVenta.completada);
+        BigDecimal devoluciones = devolucionRepository.sumMontoByPeriodo(
+                inicioDateTime, finDateTime, Devolucion.Estado.aprobada);
+        BigDecimal ingresosTotales = ingresosBrutos.subtract(devoluciones);
 
         // 2. Calcular costo de ventas (suma de precio_compra_unitario * cantidad en detalle_ventas)
-        BigDecimal costoVentas = detalleVentaRepository.sumCostoCompraByFechaBetween(inicioDateTime, finDateTime);
+        // y descontar el costo de las unidades devueltas en el período.
+        BigDecimal costoBruto = detalleVentaRepository.sumCostoCompraByFechaBetween(inicioDateTime, finDateTime);
+        BigDecimal costoDevuelto = devolucionRepository.sumCostoByPeriodo(
+                inicioDateTime, finDateTime, Devolucion.Estado.aprobada);
+        BigDecimal costoVentas = costoBruto.subtract(costoDevuelto);
 
         // 3. Calcular mermas (productos caducados o deteriorados en el período)
         BigDecimal mermas = calcularMermas(fechaInicio, fechaFin);
@@ -182,9 +190,13 @@ public class ReporteServiceImpl implements ReporteService {
         LocalDateTime finAnteriorDateTime = finAnterior.atTime(23, 59, 59);
 
         BigDecimal ingresosAnterior = ventaRepository.sumTotalByFechaBetweenAndEstado(
-                inicioAnteriorDateTime, finAnteriorDateTime, Venta.EstadoVenta.completada);
+                        inicioAnteriorDateTime, finAnteriorDateTime, Venta.EstadoVenta.completada)
+                .subtract(devolucionRepository.sumMontoByPeriodo(
+                        inicioAnteriorDateTime, finAnteriorDateTime, Devolucion.Estado.aprobada));
         BigDecimal costosAnterior = detalleVentaRepository.sumCostoCompraByFechaBetween(
-                inicioAnteriorDateTime, finAnteriorDateTime);
+                        inicioAnteriorDateTime, finAnteriorDateTime)
+                .subtract(devolucionRepository.sumCostoByPeriodo(
+                        inicioAnteriorDateTime, finAnteriorDateTime, Devolucion.Estado.aprobada));
         BigDecimal mermasAnterior = calcularMermas(inicioAnterior, finAnterior);
         BigDecimal margenBrutoAnterior = ingresosAnterior.subtract(costosAnterior);
         BigDecimal margenNetoAnterior = margenBrutoAnterior.subtract(mermasAnterior);

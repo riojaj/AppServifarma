@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { CajaService } from '../../../core/services/caja';
 import { VentaService } from '../../../core/services/venta';
+import { DevolucionService } from '../../../core/services/devolucion';
 import { AuthService } from '../../../core/auth';
 import { Caja } from '../../../core/models/caja.model';
 import { Venta } from '../../../core/models/venta.model';
@@ -33,6 +34,7 @@ export class ListarComponent implements OnInit, AfterViewInit {
     yape: 0,
     total: 0
   };
+  totalDevuelto: number = 0;
 
   // ======== CIERRE DE CAJA ========
   montoEsperado: number = 0;
@@ -55,6 +57,7 @@ export class ListarComponent implements OnInit, AfterViewInit {
     private fb: FormBuilder,
     private cajaService: CajaService,
     private ventaService: VentaService,
+    private devolucionService: DevolucionService,
     private authService: AuthService,
     private cdr: ChangeDetectorRef
   ) {
@@ -128,6 +131,7 @@ export class ListarComponent implements OnInit, AfterViewInit {
     if (!this.caja || !this.caja.id) {
       console.warn('No hay caja abierta o ID inválido');
       this.resumenVentas = { efectivo: 0, tarjeta: 0, transferencia: 0, yape: 0, total: 0 };
+      this.totalDevuelto = 0;
       this.montoEsperado = 0;
       this.cdr.detectChanges();
       return;
@@ -171,13 +175,43 @@ export class ListarComponent implements OnInit, AfterViewInit {
           total: totalGeneral
         };
 
-        this.montoEsperado = (this.caja?.montoApertura || 0) + totalEfectivo;
-        this.cdr.detectChanges();
-        console.log('✅ Resumen de ventas actualizado:', this.resumenVentas);
+        this.devolucionService.listar({}).subscribe({
+          next: (pagina: any) => {
+            const devoluciones = pagina.contenido || [];
+            this.totalDevuelto = devoluciones.reduce((sum: number, d: any) => sum + (d.montoDevuelto || 0), 0);
+            
+            this.resumenVentas = {
+              efectivo: totalEfectivo - this.totalDevuelto,
+              tarjeta: totalTarjeta,
+              transferencia: totalTransferencia,
+              yape: totalYape,
+              total: totalGeneral - this.totalDevuelto
+            };
+
+            this.montoEsperado = (this.caja?.montoApertura || 0) + (totalEfectivo - this.totalDevuelto);
+            this.cdr.detectChanges();
+            console.log('✅ Resumen de ventas actualizado con devoluciones:', this.resumenVentas, 'Devuelto:', this.totalDevuelto);
+          },
+          error: (err: any) => {
+            console.error('Error al cargar devoluciones:', err);
+            // Si falla traer devoluciones, mostramos sin restar
+            this.resumenVentas = {
+              efectivo: totalEfectivo,
+              tarjeta: totalTarjeta,
+              transferencia: totalTransferencia,
+              yape: totalYape,
+              total: totalGeneral
+            };
+            this.totalDevuelto = 0;
+            this.montoEsperado = (this.caja?.montoApertura || 0) + totalEfectivo;
+            this.cdr.detectChanges();
+          }
+        });
       },
       error: (err: any) => {
         console.error('Error al cargar ventas:', err);
         this.resumenVentas = { efectivo: 0, tarjeta: 0, transferencia: 0, yape: 0, total: 0 };
+        this.totalDevuelto = 0;
         this.montoEsperado = this.caja?.montoApertura || 0;
         this.cdr.detectChanges();
         Swal.fire({

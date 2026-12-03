@@ -136,6 +136,14 @@ export const routes: Routes = [
         ]
       },
       {
+        // RF32: devoluciones y anulación de ventas (admin y vendedor)
+        path: 'devoluciones',
+        loadComponent: () => import('./features/devoluciones/gestion-devoluciones/gestion-devoluciones')
+          .then(m => m.GestionDevolucionesComponent),
+        canActivate: [AuthGuard],
+        data: { roles: ['admin', 'vendedor'] }
+      },
+      {
         path: 'demanda',
         children: [
           { path: 'listar', loadComponent: () => import('./features/demanda/listar/listar').then(m => m.ListarComponent) },

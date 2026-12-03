@@ -51,6 +51,13 @@ public class MovimientoStock {
     @Column(name = "referencia_id")
     private Integer referenciaId;
 
+    /**
+     * Devolución que originó el movimiento (RF32). Nulo para movimientos que no
+     * provienen de una devolución.
+     */
+    @Column(name = "devolucion_id")
+    private Integer devolucionId;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -60,6 +67,7 @@ public class MovimientoStock {
         compra,
         venta,
         ajuste,
-        merma
+        merma,
+        devolucion
     }
 }

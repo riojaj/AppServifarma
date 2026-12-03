@@ -15,6 +15,7 @@ export class SidebarComponent implements OnInit {
   usuario: string = '';
   rol: string = '';
   isAdmin: boolean = false;
+  puedeDevolver: boolean = false;
 
   constructor(private authService: AuthService, private router: Router) {}
 
@@ -24,6 +25,7 @@ export class SidebarComponent implements OnInit {
     const rolRaw = this.authService.getRol() || '';
     this.rol = rolRaw.charAt(0).toUpperCase() + rolRaw.slice(1).toLowerCase();
     this.isAdmin = rolRaw.toUpperCase() === 'ADMIN';
+    this.puedeDevolver = this.isAdmin || rolRaw.toUpperCase() === 'VENDEDOR';
   }
 
   logout(): void {

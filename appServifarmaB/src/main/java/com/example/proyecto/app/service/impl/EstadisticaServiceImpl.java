@@ -7,9 +7,12 @@ import com.example.proyecto.app.dto.projection.ProductoTopProjection;
 import com.example.proyecto.app.dto.projection.ResumenVentaProjection;
 import com.example.proyecto.app.dto.projection.SerieVentaProjection;
 import com.example.proyecto.app.dto.response.AnalisisEstadisticasResponse;
+import com.example.proyecto.app.entity.Devolucion;
 import com.example.proyecto.app.entity.Venta;
 import com.example.proyecto.app.exception.ParametroInvalidoException;
 import com.example.proyecto.app.repository.DetalleVentaRepository;
+import com.example.proyecto.app.repository.DevolucionPagoRepository;
+import com.example.proyecto.app.repository.DevolucionRepository;
 import com.example.proyecto.app.repository.VentaRepository;
 import com.example.proyecto.app.service.EstadisticaService;
 import com.example.proyecto.app.service.VentaPagoService;
@@ -40,6 +43,10 @@ public class EstadisticaServiceImpl implements EstadisticaService {
     private final DetalleVentaRepository detalleVentaRepository;
 
     private final VentaPagoService ventaPagoService;
+
+    private final DevolucionRepository devolucionRepository;
+
+    private final DevolucionPagoRepository devolucionPagoRepository;
 
     // ==============================
     // RESÚMENES PARA DASHBOARD
@@ -104,7 +111,9 @@ public class EstadisticaServiceImpl implements EstadisticaService {
      */
     private Map<String, Object> buildResumen(LocalDateTime inicio, LocalDateTime fin) {
         ResumenVentaProjection totales = ventaRepository.findResumenAnalisis(inicio, fin);
-        BigDecimal totalVentas = totales.getTotal();
+        BigDecimal devoluciones = devolucionRepository.sumMontoByPeriodo(
+                inicio, fin, Devolucion.Estado.aprobada);
+        BigDecimal totalVentas = totales.getTotal().subtract(devoluciones);
         Long totalTransacciones = totales.getTransacciones();
 
         BigDecimal ticketPromedio = BigDecimal.ZERO;
@@ -129,7 +138,25 @@ public class EstadisticaServiceImpl implements EstadisticaService {
     @Override
     public List<Object[]> obtenerDistribucionMediosPago(LocalDateTime inicio, LocalDateTime fin) {
         log.debug("Obteniendo distribución de medios de pago entre {} y {}", inicio, fin);
-        return ventaRepository.findTotalVentasAgrupadoPorMedioPago(inicio, fin, Venta.EstadoVenta.completada);
+        List<Object[]> brutos = ventaRepository.findTotalVentasAgrupadoPorMedioPago(
+                inicio, fin, Venta.EstadoVenta.completada);
+        List<Object[]> devoluciones = devolucionPagoRepository.sumMontoByPeriodoGroupMedio(
+                inicio, fin, Devolucion.Estado.aprobada);
+
+        Map<Venta.MedioPago, BigDecimal> devueltos = new HashMap<>();
+        for (Object[] fila : devoluciones) {
+            devueltos.merge((Venta.MedioPago) fila[0], (BigDecimal) fila[1], BigDecimal::add);
+        }
+
+        List<Object[]> resultado = new ArrayList<>();
+        for (Object[] fila : brutos) {
+            Venta.MedioPago medio = (Venta.MedioPago) fila[0];
+            BigDecimal total = ((BigDecimal) fila[1]).subtract(
+                    devueltos.getOrDefault(medio, BigDecimal.ZERO));
+            long transacciones = ((Number) fila[2]).longValue();
+            resultado.add(new Object[]{medio, total, transacciones});
+        }
+        return resultado;
     }
 
     @Override
@@ -187,7 +214,9 @@ public class EstadisticaServiceImpl implements EstadisticaService {
         log.debug("Calculando ticket promedio entre {} y {}", inicio, fin);
 
         BigDecimal totalVentas = ventaRepository.sumTotalByFechaBetweenAndEstado(
-                inicio, fin, Venta.EstadoVenta.completada);
+                        inicio, fin, Venta.EstadoVenta.completada)
+                .subtract(devolucionRepository.sumMontoByPeriodo(
+                        inicio, fin, Devolucion.Estado.aprobada));
         Long totalTransacciones = ventaRepository.countByFechaBetweenAndEstado(
                 inicio, fin, Venta.EstadoVenta.completada);
 
@@ -200,7 +229,9 @@ public class EstadisticaServiceImpl implements EstadisticaService {
     @Override
     public BigDecimal obtenerTotalVentas(LocalDateTime inicio, LocalDateTime fin) {
         log.debug("Calculando total de ventas entre {} y {}", inicio, fin);
-        return ventaRepository.sumTotalByFechaBetweenAndEstado(inicio, fin, Venta.EstadoVenta.completada);
+        return ventaRepository.sumTotalByFechaBetweenAndEstado(inicio, fin, Venta.EstadoVenta.completada)
+                .subtract(devolucionRepository.sumMontoByPeriodo(
+                        inicio, fin, Devolucion.Estado.aprobada));
     }
 
     @Override
@@ -227,11 +258,15 @@ public class EstadisticaServiceImpl implements EstadisticaService {
         ResumenVentaProjection actual = ventaRepository.findResumenAnalisis(inicioActual, finActual);
         ResumenVentaProjection anterior = ventaRepository.findResumenAnalisis(inicioAnterior, finAnterior);
 
-        BigDecimal totalVentas = redondear(actual.getTotal());
+        BigDecimal totalVentas = redondear(actual.getTotal()).subtract(redondear(
+                devolucionRepository.sumMontoByPeriodo(
+                        inicioActual, finActual, Devolucion.Estado.aprobada)));
         long transacciones = actual.getTransacciones() == null ? 0L : actual.getTransacciones();
         BigDecimal ticketPromedio = calcularTicket(totalVentas, transacciones);
 
-        BigDecimal totalVentasAnterior = redondear(anterior.getTotal());
+        BigDecimal totalVentasAnterior = redondear(anterior.getTotal()).subtract(redondear(
+                devolucionRepository.sumMontoByPeriodo(
+                        inicioAnterior, finAnterior, Devolucion.Estado.aprobada)));
         long transaccionesAnterior = anterior.getTransacciones() == null ? 0L : anterior.getTransacciones();
         BigDecimal ticketPromedioAnterior = calcularTicket(totalVentasAnterior, transaccionesAnterior);
 
