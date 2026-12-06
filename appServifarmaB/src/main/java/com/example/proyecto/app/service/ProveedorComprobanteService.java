@@ -33,19 +33,13 @@ public interface ProveedorComprobanteService {
     /** Prueba de conectividad/configuración desde la pantalla de administración. */
     ResultadoPruebaConexionComprobante probarConexion();
 
-    /**
-     * Reservado para una etapa posterior (resumen diario de boletas).
-     * TODO RF33: implementar el XML de resumen diario y su envío real.
-     */
+
     default void enviarResumenDiario(String xml) {
         throw new UnsupportedOperationException(
                 "El envío real del resumen diario aún no está implementado (RF33).");
     }
 
-    /**
-     * Reservado para una etapa posterior (comunicación de baja).
-     * TODO RF33: implementar el XML de baja y su envío real.
-     */
+ 
     default void comunicarBaja(String xml) {
         throw new UnsupportedOperationException(
                 "La comunicación real de baja aún no está implementada (RF33).");
