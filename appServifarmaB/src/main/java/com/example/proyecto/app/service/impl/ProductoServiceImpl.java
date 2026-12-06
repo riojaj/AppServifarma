@@ -83,6 +83,9 @@ public class ProductoServiceImpl implements ProductoService {
 
         // 5. Mapear a entidad (sin procesar imagen aún)
         Producto producto = productoMapper.toEntity(request);
+        if (producto.getAfectacionIgv() == null) {
+            producto.setAfectacionIgv(Producto.AfectacionIgv.GRAVADO);
+        }
         producto.setCategoria(categoria);
         producto.setFabricante(fabricante);
         producto.setProductoGenerico(productoGenerico);

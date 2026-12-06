@@ -97,6 +97,19 @@ public class ScheduledTasks {
     }
 
     /**
+     * RF06 + RF33: comprobantes rechazados, con error de configuración o
+     * pendientes más de 24 horas. Se ejecuta cada 15 minutos.
+     */
+    @Scheduled(cron = "0 */15 * * * *", zone = "America/Lima")
+    public void detectarAlertasComprobantes() {
+        try {
+            alertaService.detectarAlertasComprobantes();
+        } catch (DataAccessException e) {
+            log.error("Error de acceso a datos al detectar alertas de comprobantes", e);
+        }
+    }
+
+    /**
      * RF06: la detección de inventario también corre al arrancar.
      */
     @EventListener(ApplicationReadyEvent.class)

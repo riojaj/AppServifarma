@@ -1,0 +1,543 @@
+<div class="correo-panel">
+
+  <!-- ======== PESTAÑAS INTERNAS ======== -->
+  <ul class="nav nav-tabs correo-tabs mb-4">
+    <li class="nav-item">
+      <button type="button" class="nav-link" [class.active]="pestanaActiva === 'smtp'"
+              (click)="cambiarPestana('smtp')">
+        <i class="bi bi-sliders me-1"></i> Parámetros SMTP
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link" [class.active]="pestanaActiva === 'historial'"
+              (click)="cambiarPestana('historial')">
+        <i class="bi bi-clock-history me-1"></i> Historial de envíos
+      </button>
+    </li>
+  </ul>
+
+  <!-- ============================================================
+       PESTAÑA: PARÁMETROS SMTP
+       ============================================================ -->
+  <ng-container *ngIf="pestanaActiva === 'smtp'">
+
+    <div *ngIf="cargandoConfig" class="skeleton-grid">
+      <div class="skeleton-card"></div>
+      <div class="skeleton-card"></div>
+    </div>
+
+    <div *ngIf="!cargandoConfig && errorConfig" class="estado-panel text-center py-5">
+      <i class="bi bi-exclamation-triangle display-5 text-warning d-block mb-3"></i>
+      <h5 class="fw-bold">No se pudo cargar la configuración</h5>
+      <p class="text-muted">{{ errorConfig }}</p>
+      <button type="button" class="btn-principal" (click)="cargarConfiguracion()">
+        <i class="bi bi-arrow-clockwise me-1"></i> Reintentar
+      </button>
+    </div>
+
+    <div *ngIf="!cargandoConfig && !errorConfig" class="config-grid">
+
+      <section class="card-box">
+        <div class="card-head">
+          <h3><i class="bi bi-envelope-gear"></i> Servidor SMTP</h3>
+          <span class="estado-config" [class.activa]="config.activo">
+            <i class="bi" [ngClass]="config.activo ? 'bi-check-circle-fill' : 'bi-pause-circle'"></i>
+            {{ config.activo ? 'Envío activo' : 'Envío pausado' }}
+          </span>
+        </div>
+
+        <div class="card-body">
+          <div class="switch-row">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="correoActivo"
+                     [(ngModel)]="config.activo">
+              <label class="form-check-label fw-semibold" for="correoActivo">
+                Envío de correos activo
+              </label>
+            </div>
+            <small class="text-muted">Si está apagado, los correos quedan en cola sin enviarse.</small>
+          </div>
+
+          <div class="alert alert-warning d-flex align-items-start gap-2 mt-3 mb-3"
+               *ngIf="configuracionIncompleta">
+            <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+            <div>
+              <strong>Configuración incompleta.</strong>
+              Completa servidor, puerto, usuario, remitente y contraseña para activar el envío.
+            </div>
+          </div>
+
+          <div class="alert alert-danger" *ngIf="errores.length > 0">
+            <div class="fw-semibold mb-1"><i class="bi bi-x-circle me-1"></i> Revisa estos datos:</div>
+            <ul class="mb-0 ps-3">
+              <li *ngFor="let error of errores">{{ error }}</li>
+            </ul>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label">Servidor (host)</label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-hdd-network"></i></span>
+                <input type="text" class="form-control" placeholder="smtp.gmail.com"
+                       [(ngModel)]="config.host" [disabled]="guardandoConfig">
+              </div>
+              <small class="text-muted">Ej.: smtp.gmail.com, smtp.office365.com</small>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Puerto</label>
+              <input type="number" class="form-control" min="1" max="65535"
+                     [(ngModel)]="config.puerto" [disabled]="guardandoConfig">
+              <small class="text-muted">587 para STARTTLS, 465 para SSL.</small>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Seguridad</label>
+              <select class="form-select" [(ngModel)]="config.seguridad" [disabled]="guardandoConfig">
+                <option value="STARTTLS">STARTTLS</option>
+                <option value="SSL">SSL</option>
+              </select>
+            </div>
+
+            <div class="col-md-8">
+              <label class="form-label">Usuario SMTP</label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-person"></i></span>
+                <input type="text" class="form-control" placeholder="usuario@dominio.com"
+                       [(ngModel)]="config.usuario" [disabled]="guardandoConfig">
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Correo remitente</label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-at"></i></span>
+                <input type="email" class="form-control" placeholder="notificaciones@botica.com"
+                       [(ngModel)]="config.remitente" [disabled]="guardandoConfig">
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Nombre del remitente</label>
+              <input type="text" class="form-control" maxlength="100"
+                     [(ngModel)]="config.nombreRemitente" [disabled]="guardandoConfig">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Reintentos</label>
+              <input type="number" class="form-control" min="0" max="20"
+                     [(ngModel)]="config.reintentos" [disabled]="guardandoConfig">
+              <small class="text-muted">Entre 0 y 20.</small>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Intervalo entre reintentos</label>
+              <div class="input-group">
+                <input type="number" class="form-control" min="1" max="1440"
+                       [(ngModel)]="config.intervaloReintentoMin" [disabled]="guardandoConfig">
+                <span class="input-group-text">min</span>
+              </div>
+              <small class="text-muted">Entre 1 y 1440 minutos.</small>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Hora del resumen diario</label>
+              <input type="time" class="form-control" [(ngModel)]="horaResumen"
+                     [disabled]="guardandoConfig">
+              <small class="text-muted">Hora local de Lima (America/Lima).</small>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label">Contraseña SMTP</label>
+              <div class="password-box">
+                <div class="password-estado">
+                  <i class="bi"
+                     [ngClass]="config.passwordConfigurada ? 'bi-shield-check text-success' : 'bi-shield-exclamation text-warning'"></i>
+                  <span>{{ config.passwordConfigurada ? 'Contraseña configurada' : 'No configurada' }}</span>
+                </div>
+
+                <button *ngIf="!editandoPassword" type="button" class="btn-secundario"
+                        (click)="activarCambioPassword()" [disabled]="guardandoConfig">
+                  <i class="bi bi-key me-1"></i>
+                  {{ config.passwordConfigurada ? 'Cambiar contraseña' : 'Configurar contraseña' }}
+                </button>
+
+                <button *ngIf="editandoPassword" type="button" class="btn-secundario"
+                        (click)="cancelarCambioPassword()" [disabled]="guardandoConfig">
+                  Cancelar cambio
+                </button>
+              </div>
+
+              <div *ngIf="editandoPassword" class="mt-2">
+                <input type="password" class="form-control" autocomplete="new-password"
+                       placeholder="Nueva contraseña"
+                       [(ngModel)]="passwordNueva" [disabled]="guardandoConfig">
+                <small class="text-muted">
+                  Se enviará solo si escribes una nueva contraseña. Nunca se muestra la guardada.
+                </small>
+              </div>
+
+              <div class="nota-gmail">
+                <i class="bi bi-info-circle"></i>
+                <span>Gmail suele requerir una contraseña de aplicación.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-footer-acciones">
+          <button type="button" class="btn-principal" (click)="guardarConfiguracion()"
+                  [disabled]="guardandoConfig">
+            <span *ngIf="guardandoConfig" class="spinner-border spinner-border-sm me-2"></span>
+            <i *ngIf="!guardandoConfig" class="bi bi-save me-1"></i>
+            {{ guardandoConfig ? 'Guardando...' : 'Guardar configuración' }}
+          </button>
+          <button type="button" class="btn-secundario" (click)="cargarConfiguracion()"
+                  [disabled]="guardandoConfig">
+            <i class="bi bi-arrow-clockwise me-1"></i> Recargar
+          </button>
+        </div>
+      </section>
+
+      <aside class="card-box probar-card">
+        <div class="card-head">
+          <h3><i class="bi bi-send-check"></i> Correo de prueba</h3>
+        </div>
+        <div class="card-body">
+          <p class="text-muted mb-3">
+            Usa la configuración guardada. Si dejas el destino vacío, se enviará al correo del
+            administrador o al remitente configurado.
+          </p>
+          <label class="form-label">Destino de prueba (opcional)</label>
+          <input type="email" class="form-control mb-3" placeholder="correo@dominio.com"
+                 [(ngModel)]="destinatarioPrueba" [disabled]="enviandoPrueba">
+          <button type="button" class="btn-principal w-100" (click)="enviarPrueba()"
+                  [disabled]="enviandoPrueba">
+            <span *ngIf="enviandoPrueba" class="spinner-border spinner-border-sm me-2"></span>
+            <i *ngIf="!enviandoPrueba" class="bi bi-send me-1"></i>
+            {{ enviandoPrueba ? 'Enviando...' : 'Enviar correo de prueba' }}
+          </button>
+
+          <div *ngIf="resultadoPrueba" class="resultado-prueba mt-3"
+               [class.ok]="resultadoPrueba.ok" [class.error]="!resultadoPrueba.ok">
+            <i class="bi" [ngClass]="resultadoPrueba.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"></i>
+            <span>{{ resultadoPrueba.texto }}</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </ng-container>
+
+  <!-- ============================================================
+       PESTAÑA: HISTORIAL DE ENVÍOS
+       ============================================================ -->
+  <ng-container *ngIf="pestanaActiva === 'historial'">
+
+    <div class="historial-header">
+      <div>
+        <h3 class="mb-1"><i class="bi bi-clock-history me-2"></i> Historial de envíos</h3>
+        <p class="text-muted mb-0 small">
+          Revisa, filtra y reintenta los correos generados por el sistema.
+          <span class="auto-refresh"><i class="bi bi-arrow-repeat"></i> Actualización automática cada 20 s</span>
+        </p>
+      </div>
+      <button type="button" class="btn-secundario" (click)="cargarHistorial(false); cargarResumen(true)"
+              [disabled]="actualizandoHistorial">
+        <span *ngIf="actualizandoHistorial" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="!actualizandoHistorial" class="bi bi-arrow-clockwise me-1"></i> Actualizar
+      </button>
+    </div>
+
+    <div class="resumen-grid" *ngIf="cargandoResumen && !resumen">
+      <div class="skeleton-card mini" *ngFor="let i of [1,2,3,4]"></div>
+    </div>
+
+    <div class="resumen-grid" *ngIf="resumen">
+      <div class="resumen-card enviado">
+        <div class="resumen-icon"><i class="bi bi-check2-circle"></i></div>
+        <div>
+          <span class="resumen-label">Enviados</span>
+          <strong>{{ resumen.enviado || 0 }}</strong>
+        </div>
+      </div>
+      <div class="resumen-card pendiente">
+        <div class="resumen-icon"><i class="bi bi-hourglass-split"></i></div>
+        <div>
+          <span class="resumen-label">Pendientes</span>
+          <strong>{{ resumen.pendiente || 0 }}</strong>
+        </div>
+      </div>
+      <div class="resumen-card espera">
+        <div class="resumen-icon"><i class="bi bi-wifi-off"></i></div>
+        <div>
+          <span class="resumen-label">En espera de conexión</span>
+          <strong>{{ resumen.enEsperaConexion || 0 }}</strong>
+        </div>
+      </div>
+      <div class="resumen-card fallido">
+        <div class="resumen-icon"><i class="bi bi-x-circle"></i></div>
+        <div>
+          <span class="resumen-label">Fallidos</span>
+          <strong>{{ resumen.fallido || 0 }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <section class="card-box filtros-card">
+      <div class="filtros-grid">
+        <div>
+          <label class="form-label">Estado</label>
+          <select class="form-select form-select-sm" [(ngModel)]="filtros.estado"
+                  (ngModelChange)="aplicarFiltros()">
+            <option value="">Todos</option>
+            <option value="ENVIADO">Enviado</option>
+            <option value="PENDIENTE">Pendiente</option>
+            <option value="EN_ESPERA_CONEXION">En espera de conexión</option>
+            <option value="FALLIDO">Fallido</option>
+            <option value="CANCELADO">Cancelado</option>
+            <option value="ENVIANDO">Enviando</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="form-label">Tipo</label>
+          <select class="form-select form-select-sm" [(ngModel)]="filtros.tipo"
+                  (ngModelChange)="aplicarFiltros()">
+            <option value="">Todos</option>
+            <option value="RESUMEN_ALERTAS">Resumen de alertas</option>
+            <option value="CIERRE_CAJA">Cierre de caja</option>
+            <option value="ORDEN_COMPRA">Orden de compra</option>
+            <option value="PRUEBA">Prueba</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="form-label">Desde</label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="filtros.desde"
+                 (ngModelChange)="aplicarFiltros()">
+        </div>
+
+        <div>
+          <label class="form-label">Hasta</label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="filtros.hasta"
+                 (ngModelChange)="aplicarFiltros()">
+        </div>
+
+        <div class="filtro-busqueda">
+          <label class="form-label">Destinatario</label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="search" class="form-control" placeholder="Buscar por correo..."
+                   [(ngModel)]="filtros.destinatario" (ngModelChange)="onBusquedaCambio()">
+          </div>
+        </div>
+
+        <div class="filtro-limpiar">
+          <button type="button" class="btn-secundario" (click)="limpiarFiltros()">
+            <i class="bi bi-x-lg me-1"></i> Limpiar
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card-box historial-card">
+      <div *ngIf="cargandoHistorial && !paginaData" class="tabla-skeleton">
+        <div class="skeleton-line" *ngFor="let i of [1,2,3,4,5]"></div>
+      </div>
+
+      <div *ngIf="!cargandoHistorial && paginaData && paginaData.contenido.length === 0"
+           class="empty-state">
+        <i class="bi bi-inbox"></i>
+        <h5>Sin correos para mostrar</h5>
+        <p>No hay envíos que coincidan con los filtros seleccionados.</p>
+      </div>
+
+      <div class="table-wrap" *ngIf="paginaData && paginaData.contenido.length > 0">
+        <table class="tabla-correos">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Tipo</th>
+              <th>Destinatario</th>
+              <th>Asunto</th>
+              <th>Estado</th>
+              <th class="center">Intentos</th>
+              <th>Próximo intento</th>
+              <th class="right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let correo of paginaData.contenido; trackBy: trackByCorreo"
+                class="fila-click" (click)="abrirDetalle(correo)">
+              <td class="fecha">
+                {{ correo.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}
+              </td>
+              <td>
+                <span class="tipo-correo">{{ etiquetaTipo(correo.tipo) }}</span>
+              </td>
+              <td class="destinatario" [title]="correo.destinatario">{{ correo.destinatario }}</td>
+              <td class="asunto" [title]="correo.asunto">{{ correo.asunto }}</td>
+              <td>
+                <span class="badge-estado" [ngClass]="claseEstado(correo.estado)">
+                  {{ etiquetaEstado(correo.estado) }}
+                </span>
+              </td>
+              <td class="center">{{ correo.intentos }}</td>
+              <td class="fecha">
+                {{ correo.proximoIntento ? (correo.proximoIntento | date:'dd/MM/yyyy HH:mm') : '—' }}
+              </td>
+              <td class="right acciones-tabla" (click)="$event.stopPropagation()">
+                <button type="button" class="btn-accion" title="Ver detalle"
+                        (click)="abrirDetalle(correo)">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <button *ngIf="puedeReintentar(correo)" type="button" class="btn-accion reintentar"
+                        title="Reintentar" [disabled]="accionandoId !== null"
+                        (click)="reintentar(correo)">
+                  <span *ngIf="accionandoId === correo.id" class="spinner-border spinner-border-sm"></span>
+                  <i *ngIf="accionandoId !== correo.id" class="bi bi-arrow-repeat"></i>
+                </button>
+                <button *ngIf="puedeCancelar(correo)" type="button" class="btn-accion cancelar"
+                        title="Cancelar" [disabled]="accionandoId !== null"
+                        (click)="cancelar(correo)">
+                  <span *ngIf="accionandoId === correo.id" class="spinner-border spinner-border-sm"></span>
+                  <i *ngIf="accionandoId !== correo.id" class="bi bi-x-lg"></i>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="paginacion" *ngIf="paginaData && paginaData.totalRegistros > 0">
+        <div class="paginacion-info">
+          Mostrando {{ paginaData.contenido.length }} de {{ paginaData.totalRegistros }} envíos
+          <select class="form-select form-select-sm tamano-select" [(ngModel)]="tamano"
+                  (ngModelChange)="cambiarTamano()" [disabled]="actualizandoHistorial">
+            <option [ngValue]="10">10 por página</option>
+            <option [ngValue]="20">20 por página</option>
+            <option [ngValue]="50">50 por página</option>
+          </select>
+        </div>
+        <div class="paginacion-controles">
+          <button type="button" class="btn-secundario" [disabled]="!puedeAnterior || actualizandoHistorial"
+                  (click)="irPagina(paginaActual - 1)">
+            <i class="bi bi-chevron-left"></i> Anterior
+          </button>
+          <span>Página {{ paginaActual + 1 }} de {{ totalPaginas }}</span>
+          <button type="button" class="btn-secundario" [disabled]="!puedeSiguiente || actualizandoHistorial"
+                  (click)="irPagina(paginaActual + 1)">
+            Siguiente <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ============================================================
+       PANEL LATERAL DE DETALLE
+       ============================================================ -->
+  <div class="detalle-backdrop" *ngIf="detalleAbierto" (click)="cerrarDetalle()"></div>
+
+  <aside class="detalle-panel" *ngIf="detalleAbierto">
+    <div class="detalle-head">
+      <div>
+        <h4 class="mb-1"><i class="bi bi-envelope-open me-2"></i> Detalle del envío</h4>
+        <p class="text-muted small mb-0" *ngIf="detalle">
+          {{ etiquetaTipo(detalle.correo.tipo) }} · {{ detalle.correo.destinatario }}
+        </p>
+      </div>
+      <button type="button" class="btn-cerrar" (click)="cerrarDetalle()" title="Cerrar">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="detalle-body">
+      <div *ngIf="cargandoDetalle" class="detalle-skeleton">
+        <div class="skeleton-line"></div>
+        <div class="skeleton-line"></div>
+        <div class="skeleton-line"></div>
+      </div>
+
+      <div *ngIf="!cargandoDetalle && errorDetalle" class="alert alert-danger">
+        {{ errorDetalle }}
+      </div>
+
+      <ng-container *ngIf="!cargandoDetalle && detalle">
+        <div class="detalle-resumen">
+          <div>
+            <span class="detalle-label">Estado</span>
+            <span class="badge-estado" [ngClass]="claseEstado(detalle.correo.estado)">
+              {{ etiquetaEstado(detalle.correo.estado) }}
+            </span>
+          </div>
+          <div>
+            <span class="detalle-label">Intentos</span>
+            <strong>{{ detalle.correo.intentos }}</strong>
+          </div>
+          <div>
+            <span class="detalle-label">Creado</span>
+            <strong>{{ detalle.correo.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</strong>
+          </div>
+          <div>
+            <span class="detalle-label">Enviado</span>
+            <strong>{{ detalle.correo.fechaEnvio ? (detalle.correo.fechaEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</strong>
+          </div>
+          <div>
+            <span class="detalle-label">Próximo intento</span>
+            <strong>{{ detalle.correo.proximoIntento ? (detalle.correo.proximoIntento | date:'dd/MM/yyyy HH:mm') : '—' }}</strong>
+          </div>
+          <div>
+            <span class="detalle-label">Adjunto</span>
+            <strong>{{ detalle.tieneAdjunto ? (detalle.correo.adjuntoNombre || 'Sí') : 'No' }}</strong>
+          </div>
+        </div>
+
+        <div class="detalle-acciones">
+          <button *ngIf="puedeReintentar(detalle.correo)" type="button" class="btn-principal"
+                  [disabled]="accionandoId !== null" (click)="reintentar(detalle.correo)">
+            <span *ngIf="accionandoId === detalle.correo.id" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="accionandoId !== detalle.correo.id" class="bi bi-arrow-repeat me-1"></i>
+            Reintentar
+          </button>
+          <button *ngIf="puedeCancelar(detalle.correo)" type="button" class="btn-peligro"
+                  [disabled]="accionandoId !== null" (click)="cancelar(detalle.correo)">
+            <span *ngIf="accionandoId === detalle.correo.id" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="accionandoId !== detalle.correo.id" class="bi bi-x-lg me-1"></i>
+            Cancelar
+          </button>
+        </div>
+
+        <div class="detalle-seccion">
+          <h5><i class="bi bi-list-check me-1"></i> Historial de intentos</h5>
+          <div *ngIf="detalle.intentos.length === 0" class="text-muted small">
+            Todavía no hay intentos registrados.
+          </div>
+          <ul class="intentos-lista" *ngIf="detalle.intentos.length > 0">
+            <li *ngFor="let intento of detalle.intentos; trackBy: trackByIntento">
+              <div class="intento-head">
+                <span class="resultado-badge" [ngClass]="claseResultado(intento.resultado)">
+                  {{ etiquetaResultado(intento.resultado) }}
+                </span>
+                <span class="intento-fecha">{{ intento.fechaIntento | date:'dd/MM/yyyy HH:mm' }}</span>
+              </div>
+              <p class="intento-causa">{{ intento.causa || 'Sin causa registrada.' }}</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="detalle-seccion">
+          <h5><i class="bi bi-code-slash me-1"></i> Vista previa del correo</h5>
+          <div class="preview-correo" *ngIf="detalle.cuerpoHtml; else soloTexto"
+               [innerHTML]="detalle.cuerpoHtml"></div>
+          <ng-template #soloTexto>
+            <pre class="preview-texto">{{ detalle.cuerpoTexto || 'Sin contenido de texto.' }}</pre>
+          </ng-template>
+        </div>
+      </ng-container>
+    </div>
+  </aside>
+
+</div>

@@ -139,6 +139,31 @@
               <span>Enviada el {{ orden.fechaEnvio | date:'dd/MM/yyyy HH:mm' }} por {{ orden.canalEnvio }}</span>
             </div>
 
+            <div class="estado-correo" *ngIf="orden.proveedorEmail">
+              <div class="estado-correo-head">
+                <i class="bi bi-envelope-paper"></i>
+                <span>Estado del correo</span>
+              </div>
+
+              <div class="estado-correo-line">
+                <span class="pill-correo" [ngClass]="claseEstadoCorreo(estadoCorreo ? estadoCorreo.estado : null)">
+                  {{ textoEstadoCorreo() }}
+                </span>
+                <a [routerLink]="['/configuracion/correo']"
+                   [queryParams]="{ tab: 'historial', destinatario: orden.proveedorEmail }"
+                   class="link-historial">
+                  Ver historial <i class="bi bi-arrow-right-short"></i>
+                </a>
+              </div>
+
+              <div class="estado-correo-detalle" *ngIf="estadoCorreo">
+                <span *ngIf="estadoCorreo.intentos > 0">{{ estadoCorreo.intentos }} intento(s)</span>
+                <span *ngIf="estadoCorreo.proximoIntento">
+                  Próximo: {{ estadoCorreo.proximoIntento | date:'dd/MM/yyyy HH:mm' }}
+                </span>
+              </div>
+            </div>
+
             <div class="resumen">
               <span>Total estimado</span>
               <strong>S/ {{ total | number:'1.2-2' }}</strong>

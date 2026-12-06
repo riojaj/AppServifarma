@@ -37,4 +37,7 @@ public class VentaResponse {
 
     // Lista de detalles de la venta
     private List<DetalleVentaResponse> detalles;
+
+    // Comprobante electrónico emitido (RF33)
+    private ComprobanteResumenResponse comprobante;
 }

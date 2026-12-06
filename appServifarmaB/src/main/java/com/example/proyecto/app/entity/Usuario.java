@@ -35,6 +35,10 @@ public class Usuario {
     @Column(length = 50, nullable = false, unique = true)
     private String usuario;
 
+    /** Correo para notificaciones automáticas (RF40); puede quedar vacío. */
+    @Column(length = 150)
+    private String correo;
+
     @JsonIgnore // <-- AGREGADO: Por seguridad, NUNCA enviar la contraseña al frontend
     @Column(length = 255, nullable = false)
     private String contrasena;

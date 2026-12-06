@@ -4,6 +4,8 @@ import com.example.proyecto.app.dto.request.DetalleVentaRequest;
 import com.example.proyecto.app.dto.request.PagoVentaRequest;
 import com.example.proyecto.app.dto.request.VentaRequest;
 import com.example.proyecto.app.dto.response.CobroPagoResponse;
+import com.example.proyecto.app.dto.response.ComprobanteResponse;
+import com.example.proyecto.app.dto.response.ComprobanteResumenResponse;
 import com.example.proyecto.app.dto.response.DetalleVentaResponse;
 import com.example.proyecto.app.dto.response.VentaResponse;
 import com.example.proyecto.app.entity.*;
@@ -12,6 +14,7 @@ import com.example.proyecto.app.mapper.DetalleVentaMapper;
 import com.example.proyecto.app.mapper.VentaMapper;
 import com.example.proyecto.app.repository.*;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
+import com.example.proyecto.app.service.ComprobanteEmisionService;
 import com.example.proyecto.app.service.InventarioService;
 import com.example.proyecto.app.service.PasarelaPagoService;
 import com.example.proyecto.app.service.VentaPagoService;
@@ -47,6 +50,7 @@ public class VentaServiceImpl implements VentaService {
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final PasarelaPagoService pasarelaPagoService;
     private final VentaPagoService ventaPagoService;
+    private final ComprobanteEmisionService comprobanteEmisionService;
 
     // ==============================
     // OPERACIÓN PRINCIPAL: REGISTRAR VENTA
@@ -165,6 +169,13 @@ public class VentaServiceImpl implements VentaService {
         // 10. Registrar los pagos de la venta (RF35)
         registrarPagos(ventaFinal, request, totalVenta);
 
+        // 11. Emitir el comprobante electrónico dentro de la misma transacción (RF33)
+        ComprobanteElectronico.TipoComprobante tipoComprobante = request.getComprobanteTipo() != null
+                ? request.getComprobanteTipo()
+                : ComprobanteElectronico.TipoComprobante.BOLETA;
+        ComprobanteResponse comprobante = comprobanteEmisionService.emitir(
+                ventaFinal, detallesGuardados, tipoComprobante, request.getClienteComprobante());
+
         log.info("Venta registrada exitosamente. ID: {}, Total: {}", ventaFinal.getId(), totalVenta);
 
         // ==============================================================
@@ -191,7 +202,21 @@ public class VentaServiceImpl implements VentaService {
             log.error("Error al registrar evento de auditoría para venta: {}", e.getMessage());
         }
 
-        return ventaMapper.toResponse(ventaFinal);
+        VentaResponse respuesta = ventaMapper.toResponse(ventaFinal);
+        respuesta.setComprobante(ComprobanteResumenResponse.builder()
+                .id(comprobante.getId())
+                .ventaId(comprobante.getVentaId())
+                .tipo(comprobante.getTipo())
+                .tipoCodigo(comprobante.getTipoCodigo())
+                .serie(comprobante.getSerie())
+                .correlativo(comprobante.getCorrelativo())
+                .numeroCompleto(comprobante.getNumeroCompleto())
+                .fechaEmision(comprobante.getFechaEmision())
+                .total(comprobante.getTotal())
+                .estado(comprobante.getEstado())
+                .estadoEnvio(comprobante.getEstadoEnvio())
+                .build());
+        return respuesta;
     }
 
     // ==============================

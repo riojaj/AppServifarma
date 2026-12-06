@@ -7,6 +7,7 @@ import com.example.proyecto.app.config.MapStructConfig;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.NullValuePropertyMappingStrategy;
 
 @Mapper(config = MapStructConfig.class)
 public interface ProductoMapper {
@@ -50,5 +51,7 @@ public interface ProductoMapper {
     @Mapping(target = "productoGenerico", ignore = true)
     @Mapping(target = "productosGenericos", ignore = true)
     @Mapping(target = "lotes", ignore = true)
+    @Mapping(target = "afectacionIgv",
+            nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Producto entity, ProductoRequest request);
 }

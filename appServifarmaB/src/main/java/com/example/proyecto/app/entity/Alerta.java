@@ -98,7 +98,10 @@ public class Alerta {
         PROXIMO_VENCIMIENTO,
         LOTE_VENCIDO,
         SUGERENCIA_REPOSICION,
-        CAJA_ABIERTA_MAS_DE_24H
+        CAJA_ABIERTA_MAS_DE_24H,
+        COMPROBANTE_RECHAZADO,
+        COMPROBANTE_ERROR_CONFIGURACION,
+        COMPROBANTE_PENDIENTE_ANTIGUO
     }
 
     public enum Severidad {

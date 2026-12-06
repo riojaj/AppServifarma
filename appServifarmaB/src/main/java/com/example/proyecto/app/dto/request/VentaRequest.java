@@ -1,5 +1,6 @@
 package com.example.proyecto.app.dto.request;
 
+import com.example.proyecto.app.entity.ComprobanteElectronico;
 import com.example.proyecto.app.entity.Venta;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -41,4 +42,19 @@ public class VentaRequest {
     @Size(min = 1, message = "La venta debe tener al menos un producto")
     @Valid // Para que se validen los DetalleVentaRequest internos
     private List<DetalleVentaRequest> detalles;
+
+    /**
+     * Tipo de comprobante electrónico a emitir (RF33). Si no se informa, se
+     * emite una boleta electrónica.
+     */
+    @Builder.Default
+    private ComprobanteElectronico.TipoComprobante comprobanteTipo =
+            ComprobanteElectronico.TipoComprobante.BOLETA;
+
+    /**
+     * Datos de identificación del cliente para el comprobante. Tienen prioridad
+     * sobre el cliente registrado en la venta. Para factura son obligatorios.
+     */
+    @Valid
+    private DatosClienteComprobanteRequest clienteComprobante;
 }

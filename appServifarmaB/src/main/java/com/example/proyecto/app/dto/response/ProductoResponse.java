@@ -1,5 +1,6 @@
 package com.example.proyecto.app.dto.response;
 
+import com.example.proyecto.app.entity.Producto;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,6 +23,7 @@ public class ProductoResponse {
     private Boolean esGenerico;
     private BigDecimal precioVentaActual;
     private Integer stockMinimo;
+    private Producto.AfectacionIgv afectacionIgv;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

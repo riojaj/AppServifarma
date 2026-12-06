@@ -84,6 +84,7 @@ public class AlertaServiceImpl implements AlertaService {
 
     private final AlertaRepository alertaRepository;
     private final AlertaRegistroHelper alertaRegistroHelper;
+    private final ComprobanteAlertaService comprobanteAlertaService;
     private final ProductoRepository productoRepository;
     private final LoteRepository loteRepository;
     private final CajaRepository cajaRepository;
@@ -280,6 +281,11 @@ public class AlertaServiceImpl implements AlertaService {
         int resueltas = resolverObsoletas(activas.values(), TIPOS_INVENTARIO, vigentes, ahora);
         log.info("Detección de inventario de alertas: {} creadas, {} actualizadas, {} resueltas",
                 creadas, actualizadas, resueltas);
+    }
+
+    @Override
+    public void detectarAlertasComprobantes() {
+        comprobanteAlertaService.evaluarPendientesAntiguos();
     }
 
     // ============================================================

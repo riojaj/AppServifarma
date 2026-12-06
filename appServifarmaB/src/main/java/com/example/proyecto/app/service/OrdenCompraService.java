@@ -17,6 +17,7 @@ public interface OrdenCompraService {
     OrdenCompraResponse actualizar(Integer id, ActualizarOrdenCompraRequest request);
     byte[] generarPdf(Integer id);
     EnvioOrdenResponse enviar(Integer id, String canal);
+    EnvioOrdenResponse reenviar(Integer id, String canal, boolean confirmar);
     OrdenCompraResponse anular(Integer id);
 
     // ===================== RF31: compras y recepción de lotes =====================

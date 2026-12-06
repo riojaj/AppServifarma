@@ -21,6 +21,11 @@ public interface VentaPagoService {
 
     List<CobroPagoResponse> listarPorVenta(Integer ventaId);
 
+    /**
+     * Entidades de pago de una venta (RF33: desglose de pagos del comprobante).
+     */
+    List<VentaPago> listarEntidadesPorVenta(Integer ventaId);
+
     List<CobroPagoResponse> listarSimuladosPorVenta(Integer ventaId);
 
     /**

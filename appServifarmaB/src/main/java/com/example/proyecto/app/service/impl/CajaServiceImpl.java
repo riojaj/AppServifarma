@@ -10,6 +10,7 @@ import com.example.proyecto.app.entity.Devolucion;
 import com.example.proyecto.app.entity.MovimientoCaja;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.entity.Venta;
+import com.example.proyecto.app.event.CierreCajaEvent;
 import com.example.proyecto.app.exception.CajaCerradaException;
 import com.example.proyecto.app.exception.ResourceNotFoundException;
 import com.example.proyecto.app.mapper.CajaMapper;
@@ -26,12 +27,15 @@ import com.example.proyecto.app.service.VentaPagoService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -49,7 +53,7 @@ public class CajaServiceImpl implements CajaService {
     private final VentaPagoService ventaPagoService;
     private final DevolucionRepository devolucionRepository;
     private final MovimientoCajaRepository movimientoCajaRepository;
- 
+    private final ApplicationEventPublisher eventPublisher;
 
     // ==============================
     // OPERACIONES DE APERTURA Y CIERRE
@@ -150,7 +154,7 @@ public class CajaServiceImpl implements CajaService {
         }
 
         // 6. Construir respuesta
-        return CierreCajaResponse.builder()
+        CierreCajaResponse respuesta = CierreCajaResponse.builder()
                 .cajaId(saved.getId())
                 .fechaApertura(saved.getFechaApertura())
                 .fechaCierre(saved.getFechaCierre())
@@ -163,6 +167,33 @@ public class CajaServiceImpl implements CajaService {
                 .usuarioApertura(saved.getUsuarioApertura().getNombreCompleto())
                 .usuarioCierre(usuario.getNombreCompleto())
                 .build();
+
+        // 7. Publicar el cierre para que el correo se encole después del commit (RF40).
+        Map<String, BigDecimal> totalesPorMedio = new LinkedHashMap<>();
+        for (Venta.MedioPago medio : Venta.MedioPago.values()) {
+            BigDecimal bruto = ventaRepository.sumTotalByCajaIdAndMedioPagoAndEstado(
+                    saved.getId(), medio, Venta.EstadoVenta.completada);
+            BigDecimal simulado = ventaPagoService.totalSimuladoPorCajaYMedio(saved.getId(), medio);
+            totalesPorMedio.put(medio.name(), (bruto == null ? BigDecimal.ZERO : bruto)
+                    .subtract(simulado == null ? BigDecimal.ZERO : simulado));
+        }
+        eventPublisher.publishEvent(CierreCajaEvent.builder()
+                .cajaId(saved.getId())
+                .fechaApertura(saved.getFechaApertura())
+                .fechaCierre(saved.getFechaCierre())
+                .usuarioApertura(saved.getUsuarioApertura().getNombreCompleto())
+                .usuarioCierre(usuario.getNombreCompleto())
+                .montoApertura(saved.getMontoApertura())
+                .totalVentas(totalVentas)
+                .totalDevoluciones(totalDevuelto)
+                .totalVentasSimuladas(totalSimulado)
+                .totalEfectivoEsperado(totalEfectivoEsperado)
+                .montoDeclarado(request.getMontoCierreDeclarado())
+                .diferencia(diferencia)
+                .totalesPorMedioPago(totalesPorMedio)
+                .build());
+
+        return respuesta;
     }
 
     // ==============================

@@ -928,3 +928,515 @@ WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_duplica
 INSERT INTO parametros_sistema (clave, valor, descripcion)
 SELECT 'alerta_caja_horas_abierta', '24', 'Horas maximas que una caja puede permanecer abierta antes de generar alerta (RF06)'
 WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'alerta_caja_horas_abierta');
+
+-- ============================================================
+-- RF40: ENVIO AUTOMATICO DE NOTIFICACIONES POR CORREO
+-- Cola persistente, historial de intentos y adjuntos separados.
+-- Script idempotente: no elimina indices ni usa credenciales reales.
+-- ============================================================
+
+-- El valor puede contener credenciales cifradas en AES-GCM (prefijo enc:).
+ALTER TABLE parametros_sistema MODIFY COLUMN valor VARCHAR(512) NOT NULL;
+
+CREATE TABLE IF NOT EXISTS cola_correos (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  tipo VARCHAR(30) NOT NULL,
+  destinatario VARCHAR(255) NOT NULL,
+  asunto VARCHAR(255) NOT NULL,
+  cuerpo_html LONGTEXT NULL,
+  cuerpo_texto LONGTEXT NULL,
+  estado VARCHAR(30) NOT NULL DEFAULT 'PENDIENTE',
+  intentos INT NOT NULL DEFAULT 0,
+  proximo_intento DATETIME NULL,
+  ultimo_error TEXT NULL,
+  clave_idempotencia VARCHAR(191) NOT NULL,
+  referencia VARCHAR(100) NULL,
+  adjunto_nombre VARCHAR(255) NULL,
+  usuario_id INT NULL,
+  usuario_nombre VARCHAR(100) NULL,
+  fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  fecha_envio DATETIME NULL,
+  fecha_ultimo_intento DATETIME NULL,
+  CONSTRAINT uk_cola_correos_clave_idempotencia UNIQUE (clave_idempotencia),
+  INDEX idx_cola_correos_estado_proximo (estado, proximo_intento),
+  INDEX idx_cola_correos_fecha_creacion (fecha_creacion)
+) ENGINE=InnoDB;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cola_correos'
+            AND INDEX_NAME = 'uk_cola_correos_clave_idempotencia');
+SET @sql = IF(@i = 0,
+    'CREATE UNIQUE INDEX uk_cola_correos_clave_idempotencia ON cola_correos(clave_idempotencia)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cola_correos'
+            AND INDEX_NAME = 'idx_cola_correos_estado_proximo');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_cola_correos_estado_proximo ON cola_correos(estado, proximo_intento)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cola_correos'
+            AND INDEX_NAME = 'idx_cola_correos_fecha_creacion');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_cola_correos_fecha_creacion ON cola_correos(fecha_creacion)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS correo_adjuntos (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  correo_id BIGINT NOT NULL,
+  nombre_archivo VARCHAR(255) NOT NULL,
+  tipo_contenido VARCHAR(100) NULL,
+  contenido LONGBLOB NOT NULL,
+  CONSTRAINT uk_correo_adjuntos_correo UNIQUE (correo_id),
+  CONSTRAINT fk_correo_adjuntos_correo FOREIGN KEY (correo_id)
+    REFERENCES cola_correos(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS correo_intentos (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  correo_id BIGINT NOT NULL,
+  fecha_intento DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resultado VARCHAR(30) NOT NULL,
+  causa TEXT NULL,
+  INDEX idx_correo_intentos_correo_fecha (correo_id, fecha_intento),
+  CONSTRAINT fk_correo_intentos_correo FOREIGN KEY (correo_id)
+    REFERENCES cola_correos(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'correo_intentos'
+            AND INDEX_NAME = 'idx_correo_intentos_correo_fecha');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_correo_intentos_correo_fecha ON correo_intentos(correo_id, fecha_intento)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Configuracion inicial de RF40. Las credenciales quedan SIEMPRE vacias.
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_activo', 'false', 'Activa el envio automatico de correos (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_activo');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'smtp_host', '', 'Servidor SMTP para el envio de correos (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'smtp_host');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'smtp_puerto', '587', 'Puerto SMTP (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'smtp_puerto');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'smtp_usuario', '', 'Usuario SMTP; dejar vacio para usar la configuracion actual (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'smtp_usuario');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'smtp_password', '', 'Contrasena SMTP cifrada en reposo; nunca se expone por API (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'smtp_password');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'smtp_seguridad', 'STARTTLS', 'Seguridad SMTP: STARTTLS o SSL (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'smtp_seguridad');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_remitente', '', 'Correo remitente de las notificaciones (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_remitente');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_nombre_remitente', 'ServiFarma', 'Nombre visible del remitente (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_nombre_remitente');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_reintentos', '3', 'Reintentos por correo despues del intento inicial (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_reintentos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_intervalo_reintento_min', '3', 'Minutos entre reintentos de correo (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_intervalo_reintento_min');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_timeout_segundos', '10', 'Timeout de conexion, lectura y escritura SMTP en segundos (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_timeout_segundos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_retencion_dias', '90', 'Dias de retencion de correos enviados antes de purgarlos (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_retencion_dias');
+
+-- Correo de notificaciones para administradores (RF40 parte 2).
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'correo');
+SET @sql = IF(@i = 0,
+    'ALTER TABLE usuarios ADD COLUMN correo VARCHAR(150) NULL AFTER usuario',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Hora local (America/Lima) a partir de la cual se envia el resumen diario (RF40).
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'correo_hora_resumen', '07:00', 'Hora local (America/Lima) para enviar el resumen diario de alertas (RF40)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'correo_hora_resumen');
+
+-- ============================================================
+-- RF33 - Emision de comprobantes electronicos (parte 1)
+-- Scripts idempotentes. El proveedor es SIMULADO: no se guardan
+-- credenciales reales ni se realizan llamadas a SUNAT/OSE/PSE.
+-- ============================================================
+
+-- Permite almacenar credenciales cifradas (certificado/claves) sin truncar.
+SET @t = (SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'parametros_sistema'
+            AND COLUMN_NAME = 'valor');
+SET @sql = IF(@t IS NOT NULL AND @t NOT IN ('text', 'mediumtext', 'longtext'),
+    'ALTER TABLE parametros_sistema MODIFY valor TEXT NOT NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Afectacion del IGV por producto. Por defecto GRAVADO para no alterar el
+-- comportamiento actual; el contador debe revisar la clasificacion.
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'productos'
+            AND COLUMN_NAME = 'afectacion_igv');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE productos ADD COLUMN afectacion_igv VARCHAR(20) NOT NULL DEFAULT ''GRAVADO'' AFTER stock_minimo',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS series_comprobante (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    tipo VARCHAR(20) NOT NULL,
+    serie VARCHAR(10) NOT NULL,
+    ultimo_correlativo BIGINT NOT NULL DEFAULT 0,
+    activa BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT uk_series_comprobante_tipo_serie UNIQUE (tipo, serie),
+    INDEX idx_series_comprobante_tipo_activa (tipo, activa)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS comprobantes_electronicos (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    venta_id INT NOT NULL,
+    tipo VARCHAR(20) NOT NULL,
+    serie VARCHAR(10) NOT NULL,
+    correlativo BIGINT NOT NULL,
+    numero_completo VARCHAR(30) NOT NULL,
+    fecha_emision DATETIME NOT NULL,
+    moneda VARCHAR(3) NOT NULL DEFAULT 'PEN',
+    emisor_ruc VARCHAR(11) NULL,
+    emisor_razon_social VARCHAR(200) NULL,
+    emisor_direccion VARCHAR(250) NULL,
+    emisor_ubigeo VARCHAR(10) NULL,
+    cliente_tipo_documento VARCHAR(20) NULL,
+    cliente_numero_documento VARCHAR(20) NULL,
+    cliente_nombre VARCHAR(200) NULL,
+    cliente_direccion VARCHAR(250) NULL,
+    op_gravada DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    op_exonerada DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    op_inafecta DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    igv DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    vuelto DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    forma_pago VARCHAR(100) NULL,
+    desglose_pagos TEXT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+    estado_envio VARCHAR(20) NOT NULL DEFAULT 'EN_COLA',
+    intentos INT NOT NULL DEFAULT 0,
+    proximo_intento DATETIME NULL,
+    codigo_respuesta VARCHAR(30) NULL,
+    mensaje_respuesta TEXT NULL,
+    hash_xml VARCHAR(64) NULL,
+    ruta_xml VARCHAR(255) NULL,
+    ruta_pdf VARCHAR(255) NULL,
+    ruta_cdr VARCHAR(255) NULL,
+    proveedor VARCHAR(30) NULL,
+    usuario_emisor VARCHAR(100) NULL,
+    comprobante_referencia_id BIGINT NULL,
+    motivo_nota VARCHAR(255) NULL,
+    nota_credito_id INT NULL,
+    rechazo_datos_cliente BOOLEAN NOT NULL DEFAULT FALSE,
+    es_electronico BOOLEAN NOT NULL DEFAULT TRUE,
+    fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_envio DATETIME NULL,
+    fecha_aceptacion DATETIME NULL,
+    CONSTRAINT uk_comprobantes_serie_correlativo UNIQUE (serie, correlativo),
+    CONSTRAINT uk_comprobantes_numero_completo UNIQUE (numero_completo),
+    CONSTRAINT fk_comprobantes_venta FOREIGN KEY (venta_id) REFERENCES ventas(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_comprobantes_referencia FOREIGN KEY (comprobante_referencia_id)
+        REFERENCES comprobantes_electronicos(id) ON DELETE SET NULL,
+    CONSTRAINT fk_comprobantes_nota_credito FOREIGN KEY (nota_credito_id)
+        REFERENCES nota_credito(id) ON DELETE SET NULL,
+    INDEX idx_comprobantes_estado_proximo (estado, proximo_intento),
+    INDEX idx_comprobantes_venta (venta_id),
+    INDEX idx_comprobantes_referencia (comprobante_referencia_id),
+    INDEX idx_comprobantes_nota_credito (nota_credito_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS comprobante_intentos (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    comprobante_id BIGINT NOT NULL,
+    numero_intento INT NOT NULL,
+    fecha_intento DATETIME NOT NULL,
+    resultado VARCHAR(20) NULL,
+    codigo_respuesta VARCHAR(30) NULL,
+    mensaje TEXT NULL,
+    tipo_error VARCHAR(30) NOT NULL DEFAULT 'NINGUNO',
+    duracion_ms BIGINT NULL,
+    CONSTRAINT fk_comprobante_intentos_comprobante FOREIGN KEY (comprobante_id)
+        REFERENCES comprobantes_electronicos(id) ON DELETE CASCADE,
+    INDEX idx_comprobante_intentos_comprobante_fecha (comprobante_id, fecha_intento)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS comprobante_detalles (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    comprobante_id BIGINT NOT NULL,
+    item INT NOT NULL,
+    codigo VARCHAR(50) NULL,
+    descripcion VARCHAR(200) NULL,
+    unidad VARCHAR(10) NOT NULL DEFAULT 'NIU',
+    cantidad DECIMAL(12,2) NOT NULL,
+    valor_unitario DECIMAL(12,6) NOT NULL,
+    precio_unitario DECIMAL(12,6) NOT NULL,
+    afectacion_igv VARCHAR(20) NOT NULL,
+    igv_linea DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total_linea DECIMAL(12,2) NOT NULL,
+    CONSTRAINT fk_comprobante_detalles_comprobante FOREIGN KEY (comprobante_id)
+        REFERENCES comprobantes_electronicos(id) ON DELETE CASCADE,
+    INDEX idx_comprobante_detalles_comprobante (comprobante_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS comprobante_archivos (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    comprobante_id BIGINT NOT NULL,
+    xml_contenido MEDIUMTEXT NULL,
+    pdf_contenido LONGBLOB NULL,
+    cdr_contenido LONGBLOB NULL,
+    xml_firmado BOOLEAN NOT NULL DEFAULT FALSE,
+    advertencia_firma VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT uk_comprobante_archivos_comprobante UNIQUE (comprobante_id),
+    CONSTRAINT fk_comprobante_archivos_comprobante FOREIGN KEY (comprobante_id)
+        REFERENCES comprobantes_electronicos(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Indices idempotentes por si las tablas ya existian sin ellos.
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'series_comprobante'
+            AND INDEX_NAME = 'uk_series_comprobante_tipo_serie');
+SET @sql = IF(@i = 0,
+    'CREATE UNIQUE INDEX uk_series_comprobante_tipo_serie ON series_comprobante(tipo, serie)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND INDEX_NAME = 'idx_comprobantes_estado_proximo');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_comprobantes_estado_proximo ON comprobantes_electronicos(estado, proximo_intento)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND INDEX_NAME = 'idx_comprobantes_venta');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_comprobantes_venta ON comprobantes_electronicos(venta_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobante_detalles'
+            AND INDEX_NAME = 'idx_comprobante_detalles_comprobante');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_comprobante_detalles_comprobante ON comprobante_detalles(comprobante_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Configuracion inicial de RF33. Las credenciales quedan SIEMPRE vacias.
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_proveedor', 'SIMULADO', 'Proveedor de comprobantes electronicos (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_proveedor');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_serie_boleta', 'B001', 'Serie de boletas electronicas (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_serie_boleta');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_serie_factura', 'F001', 'Serie de facturas electronicas (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_serie_factura');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_umbral_identificacion', '700.00', 'Monto desde el cual la boleta exige documento del cliente (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_umbral_identificacion');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'igv_porcentaje', '18', 'Porcentaje de IGV aplicado a los comprobantes (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'igv_porcentaje');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_emisor_ruc', '10474101156', 'RUC del emisor de los comprobantes (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_emisor_ruc');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_emisor_razon_social', 'ServiFarma', 'Razon social del emisor (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_emisor_razon_social');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_emisor_direccion', 'Av. sinchi roca, Abancay - Apurimac', 'Direccion fiscal del emisor (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_emisor_direccion');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_ubigeo', '', 'Ubigeo del emisor (RF33; opcional)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_ubigeo');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_simulacion_resultado', 'ACEPTAR', 'Resultado del proveedor simulado: ACEPTAR, RECHAZAR, RECHAZAR_CLIENTE, SIN_CONEXION, ERROR_AUTENTICACION o ERROR_CONFIGURACION (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_simulacion_resultado');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_certificado', '', 'Certificado digital cifrado; nunca se expone por API (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_certificado');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_certificado_clave', '', 'Clave del certificado cifrada; nunca se expone por API (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_certificado_clave');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_sol_usuario', '', 'Usuario SOL cifrado; nunca se expone por API (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_sol_usuario');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_sol_clave', '', 'Clave SOL cifrada; nunca se expone por API (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_sol_clave');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_ose_usuario', '', 'Usuario OSE/PSE cifrado; nunca se expone por API (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_ose_usuario');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_ose_clave', '', 'Clave OSE/PSE cifrada; nunca se expone por API (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_ose_clave');
+
+-- Series iniciales para emitir el primer comprobante.
+INSERT INTO series_comprobante (tipo, serie, ultimo_correlativo, activa)
+SELECT 'BOLETA', 'B001', 0, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM series_comprobante WHERE tipo = 'BOLETA' AND serie = 'B001');
+
+INSERT INTO series_comprobante (tipo, serie, ultimo_correlativo, activa)
+SELECT 'FACTURA', 'F001', 0, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM series_comprobante WHERE tipo = 'FACTURA' AND serie = 'F001');
+
+-- ============================================================
+-- RF33 parte 2: cola offline, reenvío, alertas y notas de crédito
+-- Script idempotente para bases creadas con la parte 1.
+-- ============================================================
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND COLUMN_NAME = 'comprobante_referencia_id');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE comprobantes_electronicos ADD COLUMN comprobante_referencia_id BIGINT NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND COLUMN_NAME = 'motivo_nota');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE comprobantes_electronicos ADD COLUMN motivo_nota VARCHAR(255) NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND COLUMN_NAME = 'nota_credito_id');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE comprobantes_electronicos ADD COLUMN nota_credito_id INT NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND COLUMN_NAME = 'rechazo_datos_cliente');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE comprobantes_electronicos ADD COLUMN rechazo_datos_cliente BOOLEAN NOT NULL DEFAULT FALSE',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND INDEX_NAME = 'idx_comprobantes_referencia');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_comprobantes_referencia ON comprobantes_electronicos(comprobante_referencia_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND INDEX_NAME = 'idx_comprobantes_nota_credito');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_comprobantes_nota_credito ON comprobantes_electronicos(nota_credito_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @f = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND CONSTRAINT_NAME = 'fk_comprobantes_referencia');
+SET @sql = IF(@f = 0,
+    'ALTER TABLE comprobantes_electronicos ADD CONSTRAINT fk_comprobantes_referencia FOREIGN KEY (comprobante_referencia_id) REFERENCES comprobantes_electronicos(id) ON DELETE SET NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @f = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comprobantes_electronicos'
+            AND CONSTRAINT_NAME = 'fk_comprobantes_nota_credito');
+SET @sql = IF(@f = 0,
+    'ALTER TABLE comprobantes_electronicos ADD CONSTRAINT fk_comprobantes_nota_credito FOREIGN KEY (nota_credito_id) REFERENCES nota_credito(id) ON DELETE SET NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_serie_nota_credito_boleta', 'BC01', 'Serie de notas de credito de boletas (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_serie_nota_credito_boleta');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_serie_nota_credito_factura', 'FC01', 'Serie de notas de credito de facturas (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_serie_nota_credito_factura');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_reintento_minutos', '5', 'Minutos entre reintentos por falla de conexion (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_reintento_minutos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_reintento_configuracion_minutos', '30', 'Minutos entre reintentos por autenticacion/configuracion (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_reintento_configuracion_minutos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_timeout_conexion_segundos', '5', 'Timeout de conexion con el proveedor (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_timeout_conexion_segundos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_timeout_lectura_segundos', '10', 'Timeout de lectura con el proveedor (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_timeout_lectura_segundos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_lote_reenvio', '20', 'Cantidad maxima de comprobantes por lote de reenvio (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_lote_reenvio');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_estancado_minutos', '10', 'Minutos para recuperar comprobantes atascados en ENVIANDO (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_estancado_minutos');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'comprobante_alerta_pendiente_horas', '24', 'Horas para alertar comprobantes pendientes (RF33)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'comprobante_alerta_pendiente_horas');
+
+INSERT INTO series_comprobante (tipo, serie, ultimo_correlativo, activa)
+SELECT 'NOTA_CREDITO', 'BC01', 0, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM series_comprobante WHERE tipo = 'NOTA_CREDITO' AND serie = 'BC01');
+
+INSERT INTO series_comprobante (tipo, serie, ultimo_correlativo, activa)
+SELECT 'NOTA_CREDITO', 'FC01', 0, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM series_comprobante WHERE tipo = 'NOTA_CREDITO' AND serie = 'FC01');

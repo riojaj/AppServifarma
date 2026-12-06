@@ -149,6 +149,80 @@ h1 { margin: 0; font-size: 1.65rem; font-weight: 800; letter-spacing: -.02em; di
 .contact.sent { background: #f0fdf4; color: #166534; }
 .contact.sent i { color: var(--c-success); }
 
+.estado-correo {
+  margin-top: .75rem;
+  padding: .75rem .85rem;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  background: var(--c-bg);
+}
+
+.estado-correo-head {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .5rem;
+  color: var(--c-muted);
+  font-size: .78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.estado-correo-head i { color: var(--c-primary); }
+
+.estado-correo-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.pill-correo {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .28rem .65rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.pill-correo::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.correo-enviado { color: #15803d; background: #f0fdf4; }
+.correo-pendiente { color: #1d4ed8; background: #eff6ff; }
+.correo-en_espera_conexion { color: #b45309; background: #fffbeb; }
+.correo-fallido { color: #b91c1c; background: #fef2f2; }
+.correo-cancelado { color: #64748b; background: #f1f5f9; }
+.correo-enviando { color: #0369a1; background: #f0f9ff; }
+.correo-sin-estado { color: #64748b; background: #f1f5f9; }
+
+.link-historial {
+  color: var(--c-primary);
+  font-size: .78rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.link-historial:hover { text-decoration: underline; }
+
+.estado-correo-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: .5rem;
+  color: var(--c-muted);
+  font-size: .72rem;
+}
+
 .resumen {
   display: flex; justify-content: space-between; align-items: baseline;
   margin: 1.1rem 0; padding: 1rem 0; border-top: 1px dashed var(--c-border); border-bottom: 1px dashed var(--c-border);

@@ -56,6 +56,11 @@ public class VentaPagoServiceImpl implements VentaPagoService {
     }
 
     @Override
+    public List<VentaPago> listarEntidadesPorVenta(Integer ventaId) {
+        return ventaPagoRepository.findByVentaId(ventaId);
+    }
+
+    @Override
     public List<CobroPagoResponse> listarSimuladosPorVenta(Integer ventaId) {
         return ventaPagoRepository.findByVentaIdAndEsSimuladoTrue(ventaId).stream()
                 .map(ventaPagoMapper::toResponse)

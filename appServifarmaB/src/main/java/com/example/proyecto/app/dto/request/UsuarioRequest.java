@@ -1,5 +1,6 @@
 package com.example.proyecto.app.dto.request;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -21,6 +22,11 @@ public class UsuarioRequest {
     @NotBlank(message = "El nombre de usuario es obligatorio")
     @Size(max = 50, message = "El nombre de usuario no puede exceder los 50 caracteres")
     private String usuario;
+
+    /** Correo opcional para notificaciones automáticas (RF40). */
+    @Email(message = "El correo no es válido")
+    @Size(max = 150, message = "El correo no puede exceder los 150 caracteres")
+    private String correo;
 
     @NotBlank(message = "La contraseña es obligatoria")
     @Size(min = 6, max = 255, message = "La contraseña debe tener entre 6 y 255 caracteres")

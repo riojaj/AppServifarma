@@ -8,6 +8,7 @@ import com.example.proyecto.app.dto.response.EnvioOrdenResponse;
 import com.example.proyecto.app.dto.response.OrdenCompraResponse;
 import com.example.proyecto.app.dto.response.UmbralVencimientoResponse;
 import com.example.proyecto.app.entity.*;
+import com.example.proyecto.app.entity.CorreoCola.TipoCorreo;
 import com.example.proyecto.app.entity.OrdenCompra.EstadoOrden;
 import com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento;
 import com.example.proyecto.app.exception.BusinessException;
@@ -23,16 +24,16 @@ import com.example.proyecto.app.repository.ParametroSistemaRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.ProveedorRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
-import com.example.proyecto.app.service.EmailService;
+import com.example.proyecto.app.service.EnvioCorreoService;
 import com.example.proyecto.app.service.OrdenCompraService;
 import com.example.proyecto.app.service.ReposicionService;
 import com.example.proyecto.app.util.OrdenCompraPdfGenerator;
+import com.example.proyecto.app.util.PlantillaCorreo;
 import com.example.proyecto.app.util.SecurityUtils;
 import com.example.proyecto.app.util.UmbralVencimientoProvider;
-import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.mail.MailException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,7 +59,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     private final ReposicionService reposicionService;
     private final SecurityUtils securityUtils;
     private final OrdenCompraPdfGenerator pdfGenerator;
-    private final EmailService emailService;
+    private final EnvioCorreoService envioCorreoService;
     private final OrdenCompraMapper ordenCompraMapper;
     private final LoteRepository loteRepository;
     private final MovimientoStockRepository movimientoStockRepository;
@@ -207,6 +208,31 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         orden.setFechaEnvio(LocalDateTime.now());
         orden.setCanalEnvio(c);
         ordenRepository.save(orden);
+        auditarEnvio(AuditoriaEvento.Accion.ORDEN_COMPRA_ENVIADA, orden, c, false);
+        return respuesta;
+    }
+
+    @Override
+    public EnvioOrdenResponse reenviar(Integer id, String canal, boolean confirmar) {
+        OrdenCompra orden = buscar(id);
+        if (!confirmar) {
+            throw bad("Debe confirmar el reenvío de la orden.");
+        }
+        if (orden.getEstado() != EstadoOrden.enviada) {
+            throw bad("Solo se pueden reenviar órdenes que ya fueron enviadas.");
+        }
+
+        String c = canal == null ? "" : canal.trim().toUpperCase();
+        EnvioOrdenResponse respuesta = switch (c) {
+            case "EMAIL" -> enviarPorEmail(orden);
+            case "WHATSAPP" -> enviarPorWhatsapp(orden);
+            default -> throw bad("Canal de envío no válido (use EMAIL o WHATSAPP).");
+        };
+
+        orden.setFechaEnvio(LocalDateTime.now());
+        orden.setCanalEnvio(c);
+        ordenRepository.save(orden);
+        auditarEnvio(AuditoriaEvento.Accion.ORDEN_COMPRA_REENVIADA, orden, c, true);
         return respuesta;
     }
 
@@ -217,22 +243,41 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         }
         String numero = OrdenCompraPdfGenerator.numero(orden);
         byte[] pdf = pdfGenerator.generar(orden);
+        String asunto = "Orden de compra " + numero + " - " + empresa();
+        String html = cuerpoHtml(orden);
+        String texto = cuerpoTexto(orden);
+        // La fecha/hora permite que un reenvío explícito use una clave nueva.
+        String clave = "OC_" + orden.getId() + "_"
+                + LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"));
+
         try {
-            // Usa el SMTP configurado en parametros_sistema (smtp.host, smtp.username, ...)
-            emailService.enviarBoleta(
-                    destino,
-                    "Orden de compra " + numero + " - " + empresa(),
-                    cuerpoTexto(orden),
-                    pdf,
-                    numero + ".pdf");
-        } catch (IllegalStateException e) {
-            // "Configuración SMTP incompleta..."
-            throw bad(e.getMessage());
-        } catch (MessagingException | MailException e) {
-            log.error("Error enviando correo de la orden {}", orden.getId(), e);
-            throw bad("No se pudo enviar el correo: " + e.getMessage());
+            CorreoCola encolado = envioCorreoService.encolar(TipoCorreo.ORDEN_COMPRA, destino.trim(),
+                    asunto, html, texto, clave, "ORDEN:" + orden.getId(), pdf,
+                    "OrdenCompra-" + numero + ".pdf", "application/pdf");
+            if (encolado == null) {
+                throw bad("No se pudo encolar el correo de la orden.");
+            }
+        } catch (DataAccessException e) {
+            log.error("Error de acceso a datos al encolar la orden {}", orden.getId(), e);
+            throw bad("No se pudo encolar el correo de la orden.");
         }
-        return new EnvioOrdenResponse("EMAIL", null, "Orden enviada por correo a " + destino);
+
+        log.info("Orden {} encolada para envío por correo a {}", orden.getId(), destino);
+        return new EnvioOrdenResponse("EMAIL", null,
+                "Orden encolada para envío por correo a " + destino);
+    }
+
+    private void auditarEnvio(AuditoriaEvento.Accion accion, OrdenCompra orden,
+                              String canal, boolean reenvio) {
+        String destino = "EMAIL".equals(canal) ? orden.getProveedor().getEmail() : "WHATSAPP";
+        auditoriaRegistroService.registrar(
+                accion, "COMPRAS",
+                (reenvio ? "Reenvío de orden de compra " : "Envío de orden de compra ")
+                        + OrdenCompraPdfGenerator.numero(orden) + " - "
+                        + orden.getProveedor().getRazonSocial(),
+                null,
+                "canal=" + canal + ", destinatario=" + destino + ", total=" + orden.getTotal(),
+                "ORDEN:" + orden.getId());
     }
 
     private EnvioOrdenResponse enviarPorWhatsapp(OrdenCompra orden) {
@@ -251,12 +296,60 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
                 "El teléfono del proveedor no parece un celular válido (9 dígitos que empiecen con 9).");
     }
 
+    private String cuerpoHtml(OrdenCompra orden) {
+        String contacto = orden.getProveedor().getContacto();
+        StringBuilder contenido = new StringBuilder();
+        contenido.append("<p style=\"margin:0 0 14px;\">Hola")
+                .append(contacto == null || contacto.isBlank() ? "" : " " + PlantillaCorreo.escapar(contacto))
+                .append(", le saluda ").append(PlantillaCorreo.escapar(empresa())).append(".</p>")
+                .append("<p style=\"margin:0 0 14px;\">Solicitamos la siguiente orden de compra <strong>")
+                .append(PlantillaCorreo.escapar(OrdenCompraPdfGenerator.numero(orden)))
+                .append("</strong>:</p>")
+                .append("<p style=\"margin:0 0 14px;\"><strong>Fecha:</strong> ")
+                .append(fecha(orden.getFechaCreacion())).append("</p>");
+
+        List<String[]> filas = new ArrayList<>();
+        for (DetalleOrdenCompra d : orden.getDetalles()) {
+            BigDecimal subtotal = d.getPrecioCompraEstimado()
+                    .multiply(BigDecimal.valueOf(d.getCantidadSolicitada()));
+            filas.add(new String[]{
+                    String.valueOf(d.getCantidadSolicitada()),
+                    d.getProducto().getNombre(),
+                    moneda(d.getPrecioCompraEstimado()),
+                    moneda(subtotal)
+            });
+        }
+        contenido.append(PlantillaCorreo.tabla(
+                new String[]{"Cantidad", "Producto", "Precio unit.", "Subtotal"}, filas));
+        contenido.append("<p style=\"margin:0 0 14px;font-size:15px;\"><strong>Total estimado: ")
+                .append(moneda(orden.getTotal())).append("</strong></p>");
+        if (orden.getNotas() != null && !orden.getNotas().isBlank()) {
+            contenido.append("<p style=\"margin:0 0 14px;\"><strong>Notas:</strong> ")
+                    .append(PlantillaCorreo.escapar(orden.getNotas())).append("</p>");
+        }
+        contenido.append("<p style=\"margin:0;\">Quedamos atentos a su confirmación. Gracias.</p>");
+        return PlantillaCorreo.envolver(empresa(),
+                "Orden de compra " + OrdenCompraPdfGenerator.numero(orden), contenido.toString());
+    }
+
+    private String moneda(BigDecimal valor) {
+        BigDecimal seguro = valor == null ? BigDecimal.ZERO : valor;
+        return "S/ " + seguro.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private String fecha(LocalDateTime valor) {
+        return valor == null ? "-" : valor.format(
+                java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
     private String cuerpoTexto(OrdenCompra orden) {
         StringBuilder sb = new StringBuilder();
         String contacto = orden.getProveedor().getContacto();
         sb.append("Hola").append(contacto == null || contacto.isBlank() ? "" : " " + contacto)
           .append(", le saluda ").append(empresa()).append(".\n")
-          .append("Solicitamos la siguiente orden de compra ").append(OrdenCompraPdfGenerator.numero(orden)).append(":\n\n");
+          .append("Solicitamos la siguiente orden de compra ").append(OrdenCompraPdfGenerator.numero(orden))
+          .append(":\n")
+          .append("Fecha: ").append(fecha(orden.getFechaCreacion())).append("\n\n");
         for (DetalleOrdenCompra d : orden.getDetalles()) {
             sb.append("- ").append(d.getCantidadSolicitada()).append(" x ").append(d.getProducto().getNombre())
               .append(" (S/ ").append(d.getPrecioCompraEstimado()).append(" c/u)\n");

@@ -1,5 +1,6 @@
 package com.example.proyecto.app.dto.request;
 
+import com.example.proyecto.app.entity.Producto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -46,6 +47,12 @@ public class ProductoRequest {
     @Positive(message = "El stock mínimo debe ser mayor a cero")
     @Builder.Default
     private Integer stockMinimo = 5;
+
+    /**
+     * Afectación del IGV del producto para el comprobante electrónico (RF33).
+     * Si no se informa, se asume GRAVADO.
+     */
+    private Producto.AfectacionIgv afectacionIgv;
 
     // Relaciones
     private Integer categoriaId;

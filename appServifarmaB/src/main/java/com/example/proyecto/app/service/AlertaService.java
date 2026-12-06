@@ -20,6 +20,12 @@ public interface AlertaService {
      */
     void detectarAlertasInventario();
 
+    /**
+     * Detecta comprobantes electrónicos rechazados, con error de configuración
+     * o pendientes más tiempo del permitido (RF06 + RF33).
+     */
+    void detectarAlertasComprobantes();
+
     AlertasPaginaResponse listar(String severidad, String estado, String tipo, String busqueda,
                                  int pagina, int tamano);
 

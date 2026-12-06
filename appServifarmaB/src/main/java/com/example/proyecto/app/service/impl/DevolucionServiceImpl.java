@@ -39,6 +39,7 @@ import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.VentaPagoRepository;
 import com.example.proyecto.app.repository.VentaRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
+import com.example.proyecto.app.service.ComprobanteEmisionService;
 import com.example.proyecto.app.service.DevolucionService;
 import com.example.proyecto.app.service.ParametroSistemaService;
 import com.example.proyecto.app.util.SecurityUtils;
@@ -92,6 +93,7 @@ public class DevolucionServiceImpl implements DevolucionService {
     private final DetalleDevolucionRepository detalleDevolucionRepository;
     private final DevolucionPagoRepository devolucionPagoRepository;
     private final NotaCreditoRepository notaCreditoRepository;
+    private final ComprobanteEmisionService comprobanteEmisionService;
     private final MovimientoCajaRepository movimientoCajaRepository;
     private final ParametroSistemaService parametroSistemaService;
     private final AuditoriaRegistroService auditoriaRegistroService;
@@ -281,6 +283,7 @@ public class DevolucionServiceImpl implements DevolucionService {
 
         procesarReintegro(devolucion, venta, montoTotal, autorizador, total);
         NotaCredito notaCredito = registrarNotaCredito(devolucion, venta, montoTotal);
+        comprobanteEmisionService.emitirNotaCredito(devolucion, detallesDevolucion, notaCredito);
 
         if (total) {
             venta.setEstado(Venta.EstadoVenta.anulada);

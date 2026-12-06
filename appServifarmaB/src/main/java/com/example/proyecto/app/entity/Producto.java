@@ -60,6 +60,16 @@ public class Producto {
     @Builder.Default
     private Integer stockMinimo = 5;
 
+    /**
+     * Tipo de afectación del IGV para el comprobante electrónico (RF33).
+     * Se agrega con valor por defecto GRAVADO para no alterar el comportamiento
+     * actual; el contador debe validar la clasificación de cada producto.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "afectacion_igv", nullable = false, length = 20)
+    @Builder.Default
+    private AfectacionIgv afectacionIgv = AfectacionIgv.GRAVADO;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -74,4 +84,10 @@ public class Producto {
 
     @OneToMany(mappedBy = "producto")
     private List<Lote> lotes;
+
+    public enum AfectacionIgv {
+        GRAVADO,
+        EXONERADO,
+        INAFECTO
+    }
 }

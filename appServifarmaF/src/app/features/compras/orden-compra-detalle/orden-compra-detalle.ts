@@ -5,6 +5,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { switchMap, tap } from 'rxjs/operators';
 import { OrdenCompraService } from '../../../core/services/orden-compra';
+import { CorreoAdminService } from '../../../core/services/correo-admin';
+import { CorreoCola } from '../../../core/models/correo.model';
 import { CanalEnvio, EstadoOrden, OrdenCompra, OrdenCompraDetalle } from '../../../core/models/orden-compra.model';
 import Swal from 'sweetalert2';
 
@@ -22,8 +24,13 @@ export class OrdenCompraDetalleComponent implements OnInit {
   /** true cuando hay cambios sin guardar. */
   dirty: boolean = false;
 
+  estadoCorreo: CorreoCola | null = null;
+  cargandoEstadoCorreo: boolean = false;
+  errorEstadoCorreo: boolean = false;
+
   constructor(
     private ordenService: OrdenCompraService,
+    private correoAdminService: CorreoAdminService,
     private route: ActivatedRoute,
     private cdr: ChangeDetectorRef
   ) {}
@@ -62,6 +69,7 @@ export class OrdenCompraDetalleComponent implements OnInit {
         this.dirty = false;
         this.cargando = false;
         this.procesando = false;
+        this.cargarEstadoCorreo(orden);
         this.cdr.detectChanges();
       },
       error: (err) => this.mostrarError(err, 'No se pudo cargar la orden de compra')
@@ -191,6 +199,69 @@ export class OrdenCompraDetalleComponent implements OnInit {
         error: (err) => this.mostrarError(err, 'No se pudo anular la orden')
       });
     });
+  }
+
+  private cargarEstadoCorreo(orden: OrdenCompra): void {
+    if (!orden.proveedorEmail) {
+      this.estadoCorreo = null;
+      this.errorEstadoCorreo = false;
+      this.cargandoEstadoCorreo = false;
+      return;
+    }
+
+    this.estadoCorreo = null;
+    this.cargandoEstadoCorreo = true;
+    this.errorEstadoCorreo = false;
+    this.correoAdminService.listar(
+      { estado: '', tipo: 'ORDEN_COMPRA', desde: '', hasta: '', destinatario: orden.proveedorEmail },
+      0,
+      100
+    ).subscribe({
+      next: (pagina) => {
+        this.estadoCorreo = pagina.contenido.find(
+          (correo) => correo.referencia === `ORDEN:${orden.id}`
+        ) ?? null;
+        this.cargandoEstadoCorreo = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.estadoCorreo = null;
+        this.errorEstadoCorreo = true;
+        this.cargandoEstadoCorreo = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  textoEstadoCorreo(): string {
+    if (this.cargandoEstadoCorreo) return 'Consultando...';
+    if (this.errorEstadoCorreo) return 'No se pudo consultar';
+    if (!this.estadoCorreo) {
+      if (this.orden?.canalEnvio === 'WHATSAPP') return 'Enviada por WhatsApp';
+      if (this.orden?.canalEnvio === 'EMAIL' && this.orden?.fechaEnvio) return 'Enviada por correo';
+      return 'Sin envío de correo';
+    }
+    switch (this.estadoCorreo.estado) {
+      case 'ENVIADO':
+        return 'Enviado';
+      case 'PENDIENTE':
+        return 'Pendiente';
+      case 'EN_ESPERA_CONEXION':
+        return 'En espera de conexión';
+      case 'FALLIDO':
+        return 'Fallido';
+      case 'CANCELADO':
+        return 'Cancelado';
+      case 'ENVIANDO':
+        return 'Enviando';
+      default:
+        return this.estadoCorreo.estado;
+    }
+  }
+
+  claseEstadoCorreo(estado: string | null): string {
+    if (!estado) return 'correo-sin-estado';
+    return `correo-${estado.toLowerCase()}`;
   }
 
   private mostrarError(err: any, porDefecto: string): void {

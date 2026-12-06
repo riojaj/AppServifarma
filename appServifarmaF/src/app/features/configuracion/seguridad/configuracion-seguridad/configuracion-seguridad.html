@@ -1,11 +1,34 @@
 <div class="container-fluid mt-4 seguridad-panel">
 
   <!-- ======== ENCABEZADO ======== -->
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
       <h2 class="fw-bold mb-0 titulo-principal">
-        <i class="bi bi-shield-lock me-2" style="color: #2563eb;"></i> Configuración de Seguridad
+        <i class="bi bi-gear-fill me-2" style="color: #2563eb;"></i> Configuración
       </h2>
+      <p class="text-muted small mb-0">Administra la seguridad del sistema y el envío de correos</p>
+    </div>
+  </div>
+
+  <!-- ======== PESTAÑAS ======== -->
+  <ul class="nav nav-tabs configuracion-tabs mb-4">
+    <li class="nav-item">
+      <a class="nav-link" routerLink="/configuracion/seguridad" routerLinkActive="active">
+        <i class="bi bi-shield-lock me-1"></i> Seguridad
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" routerLink="/configuracion/correo" routerLinkActive="active">
+        <i class="bi bi-envelope-at me-1"></i> Correo
+      </a>
+    </li>
+  </ul>
+
+  <ng-container *ngIf="seccionActiva === 'seguridad'">
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h4 class="fw-bold mb-0">Seguridad</h4>
       <p class="text-muted small mb-0">Controla sesiones, turnos e intentos de acceso al sistema</p>
     </div>
     <button class="btn-seguridad-recargar" (click)="cargarConfiguracion()" [disabled]="operacionEnCurso">
@@ -94,5 +117,9 @@
     <strong>Nota:</strong> Los cambios se aplicarán inmediatamente para nuevos inicios de sesión y para el control de inactividad.
     Los usuarios con sesiones activas no se verán afectados hasta que reinicien su sesión.
   </div>
+
+  </ng-container>
+
+  <app-configuracion-correo *ngIf="seccionActiva === 'correo'"></app-configuracion-correo>
 
 </div>

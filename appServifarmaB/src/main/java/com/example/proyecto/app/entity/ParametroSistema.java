@@ -25,7 +25,7 @@ public class ParametroSistema {
     @Column(length = 50, nullable = false, unique = true)
     private String clave;
 
-    @Column(length = 100, nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String valor;
 
     @Column(length = 200)

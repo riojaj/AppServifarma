@@ -28,6 +28,12 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Query("SELECT u FROM Usuario u JOIN u.rol r WHERE r.nombre = :rolNombre AND u.activo = true")
     List<Usuario> findByRolNombreAndActivoTrue(@Param("rolNombre") String rolNombre);
 
+    /** Administradores activos con correo configurado (RF40). */
+    @Query("SELECT u FROM Usuario u JOIN u.rol r "
+            + "WHERE LOWER(r.nombre) = 'admin' AND u.activo = true "
+            + "AND u.correo IS NOT NULL AND TRIM(u.correo) <> ''")
+    List<Usuario> findAdminsActivosConCorreo();
+
     // ========== BÚSQUEDAS POR TEXTO ==========
     List<Usuario> findByNombreCompletoContainingIgnoreCase(String nombreCompleto);
 

@@ -4,17 +4,20 @@ import { FormsModule } from '@angular/forms';
 import { ConfiguracionService } from '../../../../core/services/configuracion';
 import { ConfiguracionSeguridad } from '../../../../core/models/configuracion.model';
 import { AuthService } from '../../../../core/auth';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import Swal from 'sweetalert2';
+import { ConfiguracionCorreoComponent } from '../../correo/configuracion-correo';
 
 @Component({
   selector: 'app-configuracion-seguridad',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule, ConfiguracionCorreoComponent],
   templateUrl: './configuracion-seguridad.html',
   styleUrls: ['./configuracion-seguridad.css']
 })
 export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
+  seccionActiva: 'seguridad' | 'correo' = 'seguridad';
+
   config: ConfiguracionSeguridad = {
     tiempo_inactividad_minutos: '',
     horas_cierre_turno: '',
@@ -42,19 +45,19 @@ export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
   ) { }
 
   ngOnInit(): void {
-    console.log('🔄 ngOnInit ejecutado');
-    // La primera carga se hará en ngAfterViewInit para asegurar que la vista esté lista
+    this.seccionActiva = this.router.url.includes('/configuracion/correo')
+      ? 'correo'
+      : 'seguridad';
   }
 
   ngAfterViewInit(): void {
-    console.log('🔄 ngAfterViewInit ejecutado');
-    // Si es la primera vez que se carga el componente, ejecutar la carga
     if (this.primeraCarga) {
       this.primeraCarga = false;
-      // Pequeño retraso para asegurar que el DOM esté listo
-      setTimeout(() => {
-        this.cargarConfiguracion();
-      }, 100);
+      if (this.seccionActiva === 'seguridad') {
+        setTimeout(() => {
+          this.cargarConfiguracion();
+        }, 100);
+      }
     }
   }
 

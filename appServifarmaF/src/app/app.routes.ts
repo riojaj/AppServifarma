@@ -234,8 +234,17 @@ export const routes: Routes = [
         path: 'configuracion/seguridad',
         loadComponent: () => import('./features/configuracion/seguridad/configuracion-seguridad/configuracion-seguridad')
           .then(m => m.ConfiguracionSeguridadComponent),
-        canActivate: [AuthGuard]
+        canActivate: [AuthGuard],
+        data: { roles: ['admin'] }
       },
+      {
+        path: 'configuracion/correo',
+        loadComponent: () => import('./features/configuracion/seguridad/configuracion-seguridad/configuracion-seguridad')
+          .then(m => m.ConfiguracionSeguridadComponent),
+        canActivate: [AuthGuard],
+        data: { roles: ['admin'] }
+      },
+      { path: 'configuracion', redirectTo: 'configuracion/seguridad', pathMatch: 'full' },
 
       // ============================================================
       // REDIRECCIÓN POR DEFECTO

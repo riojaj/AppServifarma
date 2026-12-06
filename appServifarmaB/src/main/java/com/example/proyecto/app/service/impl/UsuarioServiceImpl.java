@@ -86,6 +86,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         boolean activoAnterior = usuario.isActivo();
         usuario.setNombreCompleto(request.getNombreCompleto());
         usuario.setUsuario(request.getUsuario());
+        usuario.setCorreo(request.getCorreo() == null || request.getCorreo().isBlank()
+                ? null : request.getCorreo().trim());
 
         if (!usuario.getRol().getId().equals(request.getRolId())) {
             Rol nuevoRol = rolRepository.findById(request.getRolId())

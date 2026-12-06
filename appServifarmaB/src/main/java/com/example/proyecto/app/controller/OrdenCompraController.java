@@ -2,6 +2,7 @@ package com.example.proyecto.app.controller;
 
 import com.example.proyecto.app.dto.request.ActualizarOrdenCompraRequest;
 import com.example.proyecto.app.dto.request.EnviarOrdenCompraRequest;
+import com.example.proyecto.app.dto.request.ReenviarOrdenCompraRequest;
 import com.example.proyecto.app.dto.response.EnvioOrdenResponse;
 import com.example.proyecto.app.dto.response.OrdenCompraResponse;
 import com.example.proyecto.app.service.OrdenCompraService;
@@ -53,6 +54,14 @@ public class OrdenCompraController {
     public ResponseEntity<EnvioOrdenResponse> enviar(@PathVariable Integer id,
                                                      @RequestBody EnviarOrdenCompraRequest request) {
         return ResponseEntity.ok(ordenCompraService.enviar(id, request.getCanal()));
+    }
+
+    /** Reenvío explícito de una orden ya enviada (genera una clave nueva). */
+    @PostMapping("/{id}/reenviar")
+    public ResponseEntity<EnvioOrdenResponse> reenviar(@PathVariable Integer id,
+                                                       @RequestBody ReenviarOrdenCompraRequest request) {
+        boolean confirmado = Boolean.TRUE.equals(request.getConfirmado());
+        return ResponseEntity.ok(ordenCompraService.reenviar(id, request.getCanal(), confirmado));
     }
 
     @PostMapping("/{id}/anular")
