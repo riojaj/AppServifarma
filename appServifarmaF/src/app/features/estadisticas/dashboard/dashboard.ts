@@ -443,7 +443,8 @@ export class DashboardEstadisticasComponent implements OnInit, OnDestroy {
             this.analisis = null;
             this.resumen = null;
             this.hayDatos = false;
-            this.errorCarga = 'Ocurrió un problema cargando las estadísticas.';
+            const detalle = err instanceof Error && err.message ? ` ${err.message}` : '';
+            this.errorCarga = `Ocurrió un problema cargando las estadísticas.${detalle}`;
             this.limpiarGraficos();
             this.finalizarCarga(id);
             resolve();

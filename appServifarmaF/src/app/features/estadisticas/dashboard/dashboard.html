@@ -54,8 +54,11 @@
     </div>
   </section>
 
-  <div *ngIf="errorCarga" class="alert alert-warning py-2" role="alert">
-    <i class="bi bi-exclamation-triangle me-2"></i>{{ errorCarga }}
+  <div *ngIf="errorCarga" class="alert alert-warning py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+    <span><i class="bi bi-exclamation-triangle me-2"></i>{{ errorCarga }}</span>
+    <button type="button" class="btn btn-sm btn-outline-dark" (click)="cargarDatos()" [disabled]="cargando">
+      <i class="bi bi-arrow-clockwise me-1"></i>Reintentar
+    </button>
   </div>
 
   <section class="resumen-grid" aria-label="Indicadores principales">
@@ -63,7 +66,8 @@
       <span class="resumen-icono primario"><i class="bi bi-cash-stack"></i></span>
       <div>
         <small>Total ventas</small>
-        <strong *ngIf="!cargando">{{ totalVentas | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+        <strong *ngIf="!cargando && hayDatos">{{ totalVentas | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+        <strong *ngIf="!cargando && !hayDatos">—</strong>
         <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
         <span class="resumen-nota" *ngIf="!cargando">
           <span [class]="getVariacionColor(variacionTotal)">
@@ -80,7 +84,8 @@
       <span class="resumen-icono azul"><i class="bi bi-receipt"></i></span>
       <div>
         <small>Transacciones</small>
-        <strong *ngIf="!cargando">{{ totalTransacciones | number }}</strong>
+        <strong *ngIf="!cargando && hayDatos">{{ totalTransacciones | number }}</strong>
+        <strong *ngIf="!cargando && !hayDatos">—</strong>
         <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
         <span class="resumen-nota" *ngIf="!cargando">
           <span [class]="getVariacionColor(variacionTransacciones)">
@@ -96,7 +101,8 @@
       <span class="resumen-icono alerta"><i class="bi bi-ticket-perforated"></i></span>
       <div>
         <small>Ticket promedio</small>
-        <strong *ngIf="!cargando">{{ ticketPromedio | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+        <strong *ngIf="!cargando && hayDatos">{{ ticketPromedio | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+        <strong *ngIf="!cargando && !hayDatos">—</strong>
         <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
         <span class="resumen-nota" *ngIf="!cargando">
           <span [class]="getVariacionColor(variacionTicket)">
@@ -112,15 +118,15 @@
       <span class="resumen-icono morado"><i class="bi bi-calendar-check"></i></span>
       <div>
         <small>Períodos con ventas</small>
-        <strong *ngIf="!cargando && resumen">{{ resumen.diasConVentas }} / {{ analisis?.serieVentas?.length || 0 }}</strong>
-        <strong *ngIf="!cargando && !resumen">—</strong>
+        <strong *ngIf="!cargando && resumen && hayDatos">{{ resumen.diasConVentas }} / {{ analisis?.serieVentas?.length || 0 }}</strong>
+        <strong *ngIf="!cargando && !hayDatos">—</strong>
         <span *ngIf="cargando" class="skeleton-line skeleton-numero"></span>
         <span class="resumen-nota">{{ analisis?.diasPeriodo || 0 }} días analizados</span>
       </div>
     </article>
   </section>
 
-  <section class="hallazgos-grid" *ngIf="resumen && !cargando" aria-label="Hallazgos del período">
+  <section class="hallazgos-grid" *ngIf="resumen && hayDatos && !cargando" aria-label="Hallazgos del período">
     <article class="hallazgo-card tendencia">
       <span><i class="bi bi-activity"></i> Tendencia</span>
       <p>{{ resumen.tendenciaTexto }}.</p>
@@ -151,7 +157,7 @@
     <article class="chart-card chart-card-wide">
       <header>
         <h4><i class="bi bi-graph-up me-2"></i>Evolución de ventas</h4>
-        <small *ngIf="!cargando && resumen">Mejor {{ granularidadTexto }}: {{ resumen.mejorPeriodo }} · S/ {{ resumen.mejorPeriodoTotal.toFixed(2) }}</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Mejor {{ granularidadTexto }}: {{ resumen.mejorPeriodo }} · S/ {{ resumen.mejorPeriodoTotal.toFixed(2) }}</small>
       </header>
       <div class="chart-wrapper" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart #barChartRef="base-chart"
@@ -162,7 +168,7 @@
     <article class="chart-card">
       <header>
         <h4><i class="bi bi-credit-card-2-front me-2"></i>Medios de pago</h4>
-        <small *ngIf="!cargando && resumen">Participación sobre el total facturado</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Participación sobre el total facturado</small>
       </header>
       <div class="chart-wrapper" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart #pieChartRef="base-chart"
@@ -190,7 +196,7 @@
     <article class="chart-card">
       <header>
         <h4><i class="bi bi-clock me-2"></i>Ventas por hora</h4>
-        <small *ngIf="!cargando && resumen">Hora pico: {{ resumen.horaPico }}</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Hora pico: {{ resumen.horaPico }}</small>
       </header>
       <div class="chart-wrapper" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart #lineChartRef="base-chart"
@@ -201,7 +207,7 @@
     <article class="chart-card">
       <header>
         <h4><i class="bi bi-calendar-week me-2"></i>Ventas por día de la semana</h4>
-        <small *ngIf="!cargando && resumen">Día más fuerte: {{ resumen.diaSemanaFuerte }}</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Día más fuerte: {{ resumen.diaSemanaFuerte }}</small>
       </header>
       <div class="chart-wrapper" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart
@@ -212,7 +218,7 @@
     <article class="chart-card">
       <header>
         <h4><i class="bi bi-box-seam me-2"></i>Top 10 productos</h4>
-        <small *ngIf="!cargando && resumen">Líder: {{ resumen.productoTop }} ({{ resumen.productoTopUnidades }} u.)</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Líder: {{ resumen.productoTop }} ({{ resumen.productoTopUnidades }} u.)</small>
       </header>
       <div class="chart-wrapper chart-wrapper-tall" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart
@@ -223,7 +229,7 @@
     <article class="chart-card">
       <header>
         <h4><i class="bi bi-tags me-2"></i>Top categorías</h4>
-        <small *ngIf="!cargando && resumen">Mayor ingreso: {{ resumen.categoriaTop }}</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Mayor ingreso: {{ resumen.categoriaTop }}</small>
       </header>
       <div class="chart-wrapper" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart
@@ -234,7 +240,7 @@
     <article class="chart-card">
       <header>
         <h4><i class="bi bi-person-badge me-2"></i>Ventas por vendedor</h4>
-        <small *ngIf="!cargando && resumen">Líder: {{ resumen.vendedorTop }}</small>
+        <small *ngIf="!cargando && resumen && hayDatos">Líder: {{ resumen.vendedorTop }}</small>
       </header>
       <div class="chart-wrapper chart-wrapper-tall" [class.skeleton-chart]="cargando">
         <canvas *ngIf="!cargando" baseChart
@@ -243,7 +249,7 @@
     </article>
   </div>
 
-  <div *ngIf="!cargando && !hayDatos" class="estado-vacio">
+  <div *ngIf="!cargando && !hayDatos && !errorCarga" class="estado-vacio">
     <i class="bi bi-inbox"></i>
     <p>No hay ventas registradas en el período seleccionado.</p>
   </div>

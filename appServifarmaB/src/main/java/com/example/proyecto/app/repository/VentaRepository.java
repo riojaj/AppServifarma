@@ -188,7 +188,7 @@ public interface VentaRepository extends JpaRepository<Venta, Integer> {
     @Query(value = "SELECT DATE_FORMAT(v.fecha, '%H') AS etiqueta, COALESCE(SUM(v.total), 0) AS total, " +
             "COUNT(v.id) AS transacciones, CAST(DATE_FORMAT(v.fecha, '%H') AS UNSIGNED) AS orden " +
             "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
-            "GROUP BY DATE_FORMAT(v.fecha, '%H') ORDER BY orden", nativeQuery = true)
+            "GROUP BY DATE_FORMAT(v.fecha, '%H'), CAST(DATE_FORMAT(v.fecha, '%H') AS UNSIGNED) ORDER BY orden", nativeQuery = true)
     List<AgrupacionVentaProjection> findVentasPorHoraAnalisis(@Param("inicio") LocalDateTime inicio,
                                                               @Param("fin") LocalDateTime fin);
 
@@ -198,7 +198,10 @@ public interface VentaRepository extends JpaRepository<Venta, Integer> {
             "COALESCE(SUM(v.total), 0) AS total, COUNT(v.id) AS transacciones, " +
             "CASE WHEN DAYOFWEEK(v.fecha) = 1 THEN 7 ELSE DAYOFWEEK(v.fecha) - 1 END AS orden " +
             "FROM ventas v WHERE v.fecha BETWEEN :inicio AND :fin AND v.estado = 'completada' " +
-            "GROUP BY DAYOFWEEK(v.fecha) ORDER BY orden", nativeQuery = true)
+            "GROUP BY CASE DAYOFWEEK(v.fecha) WHEN 1 THEN 'Domingo' WHEN 2 THEN 'Lunes' " +
+            "WHEN 3 THEN 'Martes' WHEN 4 THEN 'Miércoles' WHEN 5 THEN 'Jueves' " +
+            "WHEN 6 THEN 'Viernes' ELSE 'Sábado' END, " +
+            "CASE WHEN DAYOFWEEK(v.fecha) = 1 THEN 7 ELSE DAYOFWEEK(v.fecha) - 1 END ORDER BY orden", nativeQuery = true)
     List<AgrupacionVentaProjection> findVentasPorDiaSemanaAnalisis(@Param("inicio") LocalDateTime inicio,
                                                                    @Param("fin") LocalDateTime fin);
 

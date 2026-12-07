@@ -5,9 +5,142 @@
   <div class="dashboard-main">
 
     <!-- ======================================================== -->
-    <!-- PANEL GERENCIAL (RF38) — SOLO ADMIN                      -->
+    <!-- ACCESOS RÁPIDOS + PANEL GERENCIAL (RF38) — SOLO ADMIN    -->
     <!-- ======================================================== -->
-    <app-panel-gerencial *ngIf="isAdmin"></app-panel-gerencial>
+    <ng-container *ngIf="isAdmin">
+      <div class="row g-2 mb-4">
+        <div class="col-12">
+          <div class="panel-card" style="padding: 12px 20px;">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <i class="bi bi-lightning-fill text-warning" style="font-size:1rem;"></i>
+              <h5 class="panel-title mb-0" style="font-size:0.95rem;">Acciones Rápidas</h5>
+              <span class="badge bg-light text-muted ms-1" style="font-size:0.6rem;">accesos</span>
+            </div>
+
+            <div class="acciones-rapidas-grid" style="gap: 8px;">
+              <a routerLink="/productos" class="accion-btn btn-productos"
+                style="padding: 10px 8px; border-radius: 10px;">
+                <i class="bi bi-box-seam" style="font-size:1.3rem;"></i>
+                <span style="font-size:0.8rem;">Productos</span>
+                <small style="font-size:0.6rem;">Inventario</small>
+              </a>
+
+              <a routerLink="/lotes" class="accion-btn btn-lotes" style="padding: 10px 8px; border-radius: 10px;">
+                <i class="bi bi-cart-plus" style="font-size:1.3rem;"></i>
+                <span style="font-size:0.8rem;">Inventario</span>
+                <small style="font-size:0.6rem;">Lotes</small>
+              </a>
+
+              <a routerLink="/ventas" class="accion-btn btn-ventas" style="padding: 10px 8px; border-radius: 10px;">
+                <i class="bi bi-cart" style="font-size:1.3rem;"></i>
+                <span style="font-size:0.8rem;">Ventas</span>
+                <small style="font-size:0.6rem;">Registro</small>
+              </a>
+
+              <a routerLink="/reportes" class="accion-btn btn-reportes"
+                style="padding: 10px 8px; border-radius: 10px;">
+                <i class="bi bi-file-earmark-text" style="font-size:1.3rem;"></i>
+                <span style="font-size:0.8rem;">Reportes</span>
+                <small style="font-size:0.6rem;">Estadísticas</small>
+              </a>
+
+              <a routerLink="/demanda" class="accion-btn btn-demanda" style="padding: 10px 8px; border-radius: 10px;">
+                <i class="bi bi-exclamation-diamond-fill" style="font-size:1.3rem;"></i>
+                <span style="font-size:0.8rem;">Demanda</span>
+                <small style="font-size:0.6rem;">Insatisfecha</small>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Estadísticas anteriores: Ventas Mensuales + Top Productos (como antes) -->
+      <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+          <div class="panel-card h-100">
+            <h5 class="panel-title mb-3">
+              <i class="bi bi-bar-chart-fill text-primary me-2"></i>Ventas Mensuales
+            </h5>
+            <div class="chart-container">
+              <canvas baseChart [data]="barChartData" [options]="barChartOptions" [type]="barChartType">
+              </canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="panel-card h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h5 class="panel-title mb-0">
+                <i class="bi bi-trophy-fill text-warning me-2"></i>Top Productos
+              </h5>
+              <span class="badge bg-warning text-dark rounded-pill">{{ topProductos.length }}</span>
+            </div>
+
+            <div *ngIf="topProductos.length === 0" class="text-center text-muted py-3">
+              <i class="bi bi-inbox display-6 d-block mb-2"></i>
+              Sin datos de rotación
+            </div>
+
+            <div class="top-productos-scroll">
+              <div class="top-product-item" *ngFor="let item of topProductos; let i = index">
+                <span class="top-product-rank" [ngClass]="{
+                  'rank-1': i === 0,
+                  'rank-2': i === 1,
+                  'rank-3': i === 2
+                }">{{ i + 1 }}</span>
+                <span class="top-product-name">{{ item.nombre }}</span>
+                <span class="top-product-sales">{{ item.cantidad }} <small>unid.</small></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ventas recientes: clientes que compraron (como antes) -->
+      <div class="row g-3 mb-4">
+        <div class="col-12">
+          <div class="panel-card">
+            <div class="ventas-header">
+              <div class="ventas-header-left">
+                <i class="bi bi-receipt-cutoff text-primary me-2"></i>
+                <h5 class="panel-title mb-0">Ventas Recientes</h5>
+              </div>
+              <div class="ventas-header-right">
+                <span class="ventas-badge">{{ ventasRecientes.length }}</span>
+                <small class="text-muted ms-2">últimas</small>
+              </div>
+            </div>
+
+            <div *ngIf="ventasRecientes.length === 0" class="text-center text-muted py-4">
+              <i class="bi bi-inbox display-6 d-block mb-2"></i>
+              No hay ventas recientes
+            </div>
+
+            <div class="ventas-scroll-container">
+              <div class="venta-row-modern" *ngFor="let venta of ventasRecientes">
+                <div class="venta-info">
+                  <div class="venta-cliente-modern">{{ venta.cliente }}</div>
+                  <div class="venta-detalles">
+                    <span class="venta-productos">
+                      <i class="bi bi-box-seam me-1"></i>{{ venta.productos }}
+                    </span>
+                    <span class="venta-hora">
+                      <i class="bi bi-clock me-1"></i>{{ venta.hora }}
+                    </span>
+                  </div>
+                </div>
+                <div class="venta-total-modern">
+                  S/ {{ venta.total | number:'1.2-2' }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <app-panel-gerencial></app-panel-gerencial>
+    </ng-container>
 
     <!-- ======================================================== -->
     <!-- DASHBOARD OPERATIVO — DEMÁS ROLES (sin datos financieros)-->
@@ -132,10 +265,9 @@
   </div> <!-- /dashboard-main -->
 
   <!-- ============================================================ -->
-  <!-- PANEL DE ALERTAS LATERAL (solo roles no admin; el admin ya  -->
-  <!-- ve vencimientos y stock bajo dentro del panel gerencial)   -->
+  <!-- PANEL DE ALERTAS LATERAL (como antes, para todos los roles) -->
   <!-- ============================================================ -->
-  <aside class="dashboard-alerts" *ngIf="!isAdmin">
+  <aside class="dashboard-alerts">
     <div class="alerts-header d-flex justify-content-between align-items-center">
       <h5 class="alerts-title mb-0"><i class="bi bi-bell-fill"></i> Alertas</h5>
       <a routerLink="/alertas" class="btn-ver-todas d-none d-md-inline-flex">
