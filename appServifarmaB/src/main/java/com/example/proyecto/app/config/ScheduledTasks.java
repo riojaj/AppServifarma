@@ -85,6 +85,11 @@ public class ScheduledTasks {
         } catch (DataAccessException e) {
             log.error("Error de acceso a datos al detectar alertas operativas", e);
         }
+        try {
+            alertaService.detectarAlertasTransferenciasPendientes();
+        } catch (DataAccessException e) {
+            log.error("Error de acceso a datos al detectar alertas de transferencias pendientes (RF37)", e);
+        }
     }
 
     /**
@@ -115,6 +120,20 @@ public class ScheduledTasks {
     @EventListener(ApplicationReadyEvent.class)
     public void detectarAlertasInventarioAlArrancar() {
         ejecutarDeteccionInventario("al arrancar");
+    }
+
+    /**
+     * RF36: detecta lotes cuyo stock total no coincide con la suma de sus
+     * saldos por ubicación. Se ejecuta diariamente a las 2:00.
+     */
+    @Scheduled(cron = "0 0 2 * * ?", zone = "America/Lima")
+    public void detectarIntegridadUbicaciones() {
+        try {
+            log.info("Iniciando detección de integridad de ubicaciones (RF36)");
+            alertaService.detectarAlertasIntegridadUbicacion();
+        } catch (DataAccessException e) {
+            log.error("Error de acceso a datos al detectar integridad de ubicaciones", e);
+        }
     }
 
     private void ejecutarDeteccionInventario(String origen) {

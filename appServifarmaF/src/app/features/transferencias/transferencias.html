@@ -1,0 +1,544 @@
+<div class="trf-container">
+
+  <header class="trf-cabecera">
+    <div class="trf-cabecera-texto">
+      <span class="trf-eyebrow">RF37 · Transferencias de stock entre ubicaciones</span>
+      <h2 class="trf-titulo">
+        <i class="bi bi-arrow-right-circle me-2"></i>Transferencias
+      </h2>
+      <p class="trf-subtitulo">
+        Solicita el movimiento de unidades de un lote entre ubicaciones y, si eres administrador, complétalo o anúlalo.
+        El stock solo se mueve al completar la transferencia.
+      </p>
+    </div>
+    <button type="button" class="btn trf-btn-primary" (click)="abrirFormulario()">
+      <i class="bi bi-plus-lg me-1"></i>Nueva solicitud
+    </button>
+  </header>
+
+  <!-- ============================================================ -->
+  <!-- TARJETAS RESUMEN -->
+  <!-- ============================================================ -->
+  <section class="trf-resumen">
+    <button type="button" class="trf-tarjeta" [class.activa]="filtroEstado === 'SOLICITADA'"
+      (click)="filtrarPorTarjeta('SOLICITADA')">
+      <span class="trf-tarjeta-icono amarilla"><i class="bi bi-hourglass-split"></i></span>
+      <span class="trf-tarjeta-datos">
+        <strong>{{ resumenSolicitadas }}</strong>
+        <small>Solicitadas pendientes</small>
+      </span>
+    </button>
+    <button type="button" class="trf-tarjeta" [class.activa]="filtroEstado === 'COMPLETADA'"
+      (click)="filtrarPorTarjeta('COMPLETADA')">
+      <span class="trf-tarjeta-icono verde"><i class="bi bi-check-circle-fill"></i></span>
+      <span class="trf-tarjeta-datos">
+        <strong>{{ resumenCompletadasHoy }}</strong>
+        <small>Completadas hoy</small>
+      </span>
+    </button>
+    <button type="button" class="trf-tarjeta" [class.activa]="filtroEstado === 'ANULADA'"
+      (click)="filtrarPorTarjeta('ANULADA')">
+      <span class="trf-tarjeta-icono gris"><i class="bi bi-slash-circle"></i></span>
+      <span class="trf-tarjeta-datos">
+        <strong>{{ resumenAnuladas }}</strong>
+        <small>Anuladas</small>
+      </span>
+    </button>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- BANDEJA DE PENDIENTES (SOLO ADMIN) -->
+  <!-- ============================================================ -->
+  <section class="trf-card" *ngIf="isAdmin">
+    <div class="trf-card-head">
+      <div>
+        <h3 class="trf-card-titulo"><i class="bi bi-inbox me-2"></i>Bandeja de pendientes</h3>
+        <p class="trf-card-desc">
+          De la más antigua a la más reciente. Se actualiza automáticamente cada 20 segundos mientras esta pestaña esté visible.
+        </p>
+      </div>
+      <button type="button" class="btn trf-btn-primary" [disabled]="seleccionados.size === 0 || completandoMasivo"
+        (click)="completarSeleccionadas()">
+        <span *ngIf="completandoMasivo" class="spinner-border spinner-border-sm me-1"></span>
+        <i *ngIf="!completandoMasivo" class="bi bi-check2-all me-1"></i>
+        Completar seleccionadas ({{ seleccionados.size }})
+      </button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table trf-tabla align-middle mb-0">
+        <thead>
+          <tr>
+            <th style="width: 36px;" class="text-center">
+              <input type="checkbox" class="form-check-input" [checked]="todasSeleccionadas"
+                (change)="alternarSeleccionTodas($event)" title="Seleccionar todas">
+            </th>
+            <th>Código</th>
+            <th>Antigüedad</th>
+            <th>Lote y producto</th>
+            <th>Origen → Destino</th>
+            <th class="text-center">Cantidad</th>
+            <th>Solicitante</th>
+            <th class="text-center" style="width: 210px;">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngIf="cargandoBandeja && !bandejaInicializada">
+            <tr *ngFor="let fila of esqueletoFilas">
+              <td><span class="trf-skeleton" style="width: 70%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 80%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 60%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 85%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 75%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 50%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 70%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 90%;"></span></td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!cargandoBandeja && bandeja.length === 0">
+            <td colspan="8">
+              <div class="trf-vacio">
+                <i class="bi bi-check2-circle"></i>
+                <p>No hay transferencias pendientes</p>
+              </div>
+            </td>
+          </tr>
+          <tr *ngFor="let t of bandeja">
+            <td class="text-center">
+              <input type="checkbox" class="form-check-input" [checked]="estaSeleccionada(t.id)"
+                (change)="alternarSeleccion(t, $event)">
+            </td>
+            <td><span class="trf-codigo">{{ t.codigo }}</span></td>
+            <td>
+              <span class="trf-antiguedad" [class.critica]="antiguedadCritica(t.fechaSolicitud)">
+                <i class="bi bi-clock me-1"></i>{{ antiguedad(t.fechaSolicitud) }}
+              </span>
+              <span class="trf-fecha-sub">{{ t.fechaSolicitud | date:'dd/MM/yyyy HH:mm' }}</span>
+            </td>
+            <td>
+              <div class="fw-semibold">{{ t.productoNombre }}</div>
+              <span class="trf-codigo">{{ t.loteNumero }}</span>
+              <span class="trf-advertencia-mini" *ngIf="t.advertencia" title="{{ t.advertencia }}">
+                <i class="bi bi-exclamation-triangle-fill"></i> Lote vencido
+              </span>
+            </td>
+            <td class="small">{{ t.ubicacionOrigenCodigo }} <i class="bi bi-arrow-right mx-1"></i> {{ t.ubicacionDestinoCodigo }}</td>
+            <td class="text-center fw-bold">{{ t.cantidad }}</td>
+            <td class="small">{{ t.usuarioSolicitaNombre }}</td>
+            <td>
+              <div class="d-flex justify-content-center gap-1">
+                <button type="button" class="btn trf-btn-icon" title="Ver detalle" (click)="abrirDetalle(t)">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <button type="button" class="btn trf-btn-completar btn-sm" title="Completar"
+                  [disabled]="completandoId === t.id || completandoMasivo" (click)="completar(t)">
+                  <span *ngIf="completandoId === t.id" class="spinner-border spinner-border-sm"></span>
+                  <i *ngIf="completandoId !== t.id" class="bi bi-check-lg me-1"></i>Completar
+                </button>
+                <button type="button" class="btn trf-btn-anular btn-sm" title="Anular"
+                  [disabled]="anulandoId === t.id" (click)="anular(t)">
+                  <span *ngIf="anulandoId === t.id" class="spinner-border spinner-border-sm"></span>
+                  <i *ngIf="anulandoId !== t.id" class="bi bi-x-lg me-1"></i>Anular
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- LISTADO CON FILTROS -->
+  <!-- ============================================================ -->
+  <section class="trf-card">
+    <div class="trf-card-head">
+      <div>
+        <h3 class="trf-card-titulo">
+          <i class="bi bi-list-ul me-2"></i>{{ isAdmin ? 'Todas las transferencias' : 'Mis solicitudes' }}
+        </h3>
+        <p class="trf-card-desc" *ngIf="!isAdmin">Solo ves tus propias solicitudes. Puedes anular las que sigan pendientes.</p>
+      </div>
+      <button type="button" class="btn trf-btn-ghost" title="Actualizar" (click)="refrescarTodo()" [disabled]="cargandoListado">
+        <i class="bi bi-arrow-clockwise" [class.spin]="cargandoListado"></i>
+      </button>
+    </div>
+
+    <div class="trf-toolbar">
+      <div class="trf-buscador">
+        <i class="bi bi-search"></i>
+        <input type="text" placeholder="Buscar por código, lote o producto..."
+          [(ngModel)]="busqueda" (input)="onBuscarInput()">
+        <button type="button" class="trf-limpiar" title="Limpiar búsqueda" (click)="limpiarFiltros()">
+          <i class="bi bi-x-circle"></i>
+        </button>
+      </div>
+      <select class="form-select trf-select" [(ngModel)]="filtroEstado" (change)="aplicarFiltros()">
+        <option value="">Todos los estados</option>
+        <option value="SOLICITADA">Solicitadas</option>
+        <option value="COMPLETADA">Completadas</option>
+        <option value="ANULADA">Anuladas</option>
+      </select>
+      <select class="form-select trf-select" [(ngModel)]="filtroUbicacionId" (change)="aplicarFiltros()">
+        <option [ngValue]="null">Todas las ubicaciones</option>
+        <option *ngFor="let u of ubicacionesFiltro" [ngValue]="u.id">{{ u.codigo }} · {{ u.nombre }}</option>
+      </select>
+      <select class="form-select trf-select" *ngIf="isAdmin" [(ngModel)]="filtroUsuarioId" (change)="aplicarFiltros()">
+        <option [ngValue]="null">Todos los usuarios</option>
+        <option *ngFor="let u of usuariosFiltro" [ngValue]="u.id">{{ u.nombreCompleto }} ({{ u.usuario }})</option>
+      </select>
+      <input type="date" class="form-control trf-fecha" [(ngModel)]="filtroDesde" (change)="aplicarFiltros()" title="Desde">
+      <input type="date" class="form-control trf-fecha" [(ngModel)]="filtroHasta" (change)="aplicarFiltros()" title="Hasta">
+    </div>
+
+    <div class="table-responsive">
+      <table class="table trf-tabla align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Fecha</th>
+            <th>Lote y producto</th>
+            <th>Origen → Destino</th>
+            <th class="text-center">Cantidad</th>
+            <th>Estado</th>
+            <th>Solicitante</th>
+            <th>Resolutor</th>
+            <th class="text-center" style="width: 190px;">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngIf="cargandoListado && contenido.length === 0">
+            <tr *ngFor="let fila of esqueletoFilas">
+              <td><span class="trf-skeleton" style="width: 70%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 80%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 85%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 75%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 50%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 65%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 70%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 70%;"></span></td>
+              <td><span class="trf-skeleton" style="width: 90%;"></span></td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!cargandoListado && contenidoVisible.length === 0">
+            <td colspan="9">
+              <div class="trf-vacio">
+                <i class="bi bi-inbox"></i>
+                <p>No hay transferencias que coincidan con los filtros.</p>
+                <button type="button" class="btn trf-btn-primary btn-sm" (click)="abrirFormulario()">
+                  <i class="bi bi-plus-lg me-1"></i>Crear solicitud
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngFor="let t of contenidoVisible">
+            <td><span class="trf-codigo">{{ t.codigo }}</span></td>
+            <td class="small">{{ t.fechaSolicitud | date:'dd/MM/yyyy HH:mm' }}</td>
+            <td>
+              <div class="fw-semibold">{{ t.productoNombre }}</div>
+              <span class="trf-codigo">{{ t.loteNumero }}</span>
+              <span class="trf-advertencia-mini" *ngIf="t.advertencia" title="{{ t.advertencia }}">
+                <i class="bi bi-exclamation-triangle-fill"></i> Lote vencido
+              </span>
+            </td>
+            <td class="small">{{ t.ubicacionOrigenCodigo }} <i class="bi bi-arrow-right mx-1"></i> {{ t.ubicacionDestinoCodigo }}</td>
+            <td class="text-center fw-bold">{{ t.cantidad }}</td>
+            <td>
+              <span class="trf-badge-estado" [ngClass]="getEstadoBadge(t.estado)">{{ getEstadoTexto(t.estado) }}</span>
+              <span class="trf-feed d-block" *ngIf="t.estado === 'SOLICITADA'">{{ antiguedad(t.fechaSolicitud) }}</span>
+            </td>
+            <td class="small">{{ t.usuarioSolicitaNombre }}</td>
+            <td class="small">{{ t.usuarioResuelveNombre || '—' }}</td>
+            <td>
+              <div class="d-flex justify-content-center gap-1">
+                <button type="button" class="btn trf-btn-icon" title="Ver detalle" (click)="abrirDetalle(t)">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <button type="button" class="btn trf-btn-completar btn-sm" title="Completar"
+                  *ngIf="puedeCompletar(t)" [disabled]="completandoId === t.id" (click)="completar(t)">
+                  <span *ngIf="completandoId === t.id" class="spinner-border spinner-border-sm"></span>
+                  <i *ngIf="completandoId !== t.id" class="bi bi-check-lg me-1"></i>Completar
+                </button>
+                <button type="button" class="btn trf-btn-anular btn-sm" title="Anular"
+                  *ngIf="puedeAnular(t)" [disabled]="anulandoId === t.id" (click)="anular(t)">
+                  <span *ngIf="anulandoId === t.id" class="spinner-border spinner-border-sm"></span>
+                  <i *ngIf="anulandoId !== t.id" class="bi bi-x-lg me-1"></i>Anular
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="trf-pie" *ngIf="totalRegistros > 0">
+      <span class="trf-pie-info">
+        Mostrando {{ pagina * tamano + 1 }}–{{ Math.min((pagina + 1) * tamano, totalRegistros) }} de {{ totalRegistros }} transferencias
+      </span>
+      <div class="d-flex align-items-center gap-2">
+        <select class="form-select form-select-sm trf-select-tamano" [(ngModel)]="tamano" (change)="cambiarTamano()">
+          <option [ngValue]="10">10</option>
+          <option [ngValue]="20">20</option>
+          <option [ngValue]="50">50</option>
+        </select>
+        <button class="btn trf-btn-ghost btn-sm" [disabled]="pagina === 0 || cargandoListado" (click)="anteriorPagina()">
+          <i class="bi bi-chevron-left"></i> Anterior
+        </button>
+        <span class="trf-pagina-chip">Página {{ pagina + 1 }} de {{ totalPaginas || 1 }}</span>
+        <button class="btn trf-btn-ghost btn-sm" [disabled]="pagina + 1 >= totalPaginas || cargandoListado" (click)="siguientePagina()">
+          Siguiente <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- MODAL NUEVA SOLICITUD -->
+  <!-- ============================================================ -->
+  <ng-container *ngIf="modalFormularioAbierto">
+    <div class="trf-modal-overlay activo" (click)="cerrarFormulario()"></div>
+    <div class="trf-modal activo">
+      <div class="trf-modal-head">
+        <div>
+          <span class="trf-eyebrow">RF37 · Nueva transferencia</span>
+          <h3 class="trf-card-titulo mb-0"><i class="bi bi-arrow-right-circle me-1"></i>Solicitar transferencia</h3>
+        </div>
+        <button type="button" class="trf-modal-close" (click)="cerrarFormulario()" [disabled]="guardandoFormulario">&times;</button>
+      </div>
+      <div class="trf-modal-body">
+        <!-- Lote -->
+        <div class="mb-3" *ngIf="!loteSeleccionado">
+          <label class="form-label trf-label">Lote <span class="text-danger">*</span></label>
+          <div class="trf-buscador">
+            <i class="bi bi-search"></i>
+            <input type="text" placeholder="Buscar por producto o número de lote..."
+              [(ngModel)]="busquedaLote" [disabled]="guardandoFormulario">
+          </div>
+          <div class="trf-resultados" *ngIf="busquedaLote.trim() && resultadosLote.length > 0">
+            <button type="button" class="trf-resultado" *ngFor="let lote of resultadosLote" (click)="seleccionarLote(lote)">
+              <span class="trf-resultado-datos">
+                <strong>{{ productoDeLote(lote) }}</strong>
+                <span class="trf-codigo">{{ lote.lote }}</span>
+                <span class="trf-badge-frio" *ngIf="esCadenaFrioLote(lote)"><i class="bi bi-snow2"></i> Cadena de frío</span>
+              </span>
+              <span class="trf-resultado-meta">
+                <span class="trf-fecha" [class.critico]="vencimientoProximo(lote.fechaVencimiento) && !vencimientoVencido(lote.fechaVencimiento)"
+                  [class.vencido]="vencimientoVencido(lote.fechaVencimiento)">
+                  Vence {{ lote.fechaVencimiento | date:'dd/MM/yyyy' }}
+                </span>
+                <small>{{ lote.cantidad }} u. · {{ lote.estado || 'activo' }}</small>
+              </span>
+            </button>
+          </div>
+          <p class="text-muted small mt-1 mb-0" *ngIf="busquedaLote.trim() && resultadosLote.length === 0">
+            Sin lotes con stock que coincidan con la búsqueda.
+          </p>
+        </div>
+
+        <div class="trf-lote-seleccionado mb-3" *ngIf="loteSeleccionado">
+          <div>
+            <div class="fw-bold">{{ productoDeLote(loteSeleccionado) }}</div>
+            <span class="trf-codigo">{{ loteSeleccionado.lote }}</span>
+            <span class="trf-badge-frio ms-1" *ngIf="esCadenaFrioLote(loteSeleccionado)"><i class="bi bi-snow2"></i> Cadena de frío</span>
+            <span class="ms-2 small"
+              [ngClass]="vencimientoVencido(loteSeleccionado.fechaVencimiento) ? 'text-danger fw-bold' : (vencimientoProximo(loteSeleccionado.fechaVencimiento) ? 'text-warning fw-bold' : 'text-muted')">
+              <i class="bi bi-calendar3 me-1"></i>Vence {{ loteSeleccionado.fechaVencimiento | date:'dd/MM/yyyy' }}
+              <ng-container *ngIf="vencimientoVencido(loteSeleccionado.fechaVencimiento)">· ¡Vencido!</ng-container>
+              <ng-container *ngIf="vencimientoProximo(loteSeleccionado.fechaVencimiento)">· Próximo a vencer</ng-container>
+            </span>
+            <div class="small text-muted">Stock total del lote: {{ loteSeleccionado.cantidad }} u.</div>
+          </div>
+          <button type="button" class="btn trf-btn-ghost btn-sm" (click)="limpiarLoteSeleccionado()" [disabled]="guardandoFormulario">
+            <i class="bi bi-x-lg me-1"></i>Cambiar
+          </button>
+        </div>
+
+        <div class="alert alert-warning py-2 small" *ngIf="loteSeleccionado && vencimientoVencido(loteSeleccionado.fechaVencimiento)">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>
+          Atención: este lote está vencido. La transferencia está permitida, pero verifica la disposición del stock vencido.
+        </div>
+        <div class="alert alert-info py-2 small" *ngIf="loteSeleccionado && esCadenaFrioLote(loteSeleccionado)">
+          <i class="bi bi-snow2 me-1"></i>
+          Este producto exige cadena de frío: el destino solo puede ser una ubicación de tipo <strong>REFRIGERADO</strong>.
+          Por eso la lista de destinos está filtrada.
+        </div>
+
+        <!-- Ubicaciones y cantidad -->
+        <div class="row g-3" *ngIf="loteSeleccionado">
+          <div class="col-md-6">
+            <label class="form-label trf-label">Ubicación de origen <span class="text-danger">*</span></label>
+            <select class="form-select" [(ngModel)]="origenId" [disabled]="guardandoFormulario || cargandoUbicacionesLote">
+              <option [ngValue]="null">Seleccionar origen...</option>
+              <option *ngFor="let u of origenesDisponibles" [ngValue]="u.ubicacionId">
+                {{ u.ubicacionCodigo }} · {{ u.ubicacionNombre }} (disponible: {{ u.stockDisponible }})
+              </option>
+            </select>
+            <div class="trf-error" *ngIf="origenId == null && !cargandoUbicacionesLote">El lote no tiene stock en ninguna ubicación.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label trf-label">Ubicación de destino <span class="text-danger">*</span></label>
+            <select class="form-select" [(ngModel)]="destinoId" [disabled]="guardandoFormulario || cargandoUbicacionesLote">
+              <option [ngValue]="null">Seleccionar destino...</option>
+              <option *ngFor="let u of destinosDisponibles" [ngValue]="u.ubicacionId">
+                {{ u.ubicacionCodigo }} · {{ u.ubicacionNombre }} ({{ u.ubicacionTipo }})
+              </option>
+            </select>
+            <div class="trf-error" *ngIf="destinosDisponibles.length === 0 && !cargandoUbicacionesLote">
+              No hay destinos disponibles ({{ esCadenaFrioLote(loteSeleccionado) ? 'solo refrigerados' : 'distintos del origen' }}).
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label trf-label">Cantidad <span class="text-danger">*</span></label>
+            <input type="number" class="form-control" min="1" step="1" [(ngModel)]="cantidad"
+              [disabled]="guardandoFormulario" placeholder="Ej: 10">
+            <div class="trf-error" *ngIf="errorCantidad && cantidad != null">{{ errorCantidad }}</div>
+            <div class="trf-ayuda" *ngIf="origenId != null">Disponible en origen: {{ stockOrigenSeleccionado }} u.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label trf-label">Motivo <span class="text-danger">*</span></label>
+            <select class="form-select" [(ngModel)]="motivoSeleccionado" [disabled]="guardandoFormulario">
+              <option value="">Seleccionar motivo...</option>
+              <option *ngFor="let m of motivosFrecuentes" [value]="m">{{ m }}</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <div class="col-12" *ngIf="motivoSeleccionado === 'Otro'">
+            <label class="form-label trf-label">Describe el motivo <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" maxlength="255" [(ngModel)]="motivoOtro"
+              [disabled]="guardandoFormulario" placeholder="Motivo de la transferencia">
+          </div>
+        </div>
+
+        <div class="trf-resumen-previo" *ngIf="loteSeleccionado">
+          <i class="bi bi-info-circle me-1"></i><strong>Resumen:</strong> {{ resumenFormulario }}
+        </div>
+
+        <div class="trf-modal-actions">
+          <button type="button" class="btn trf-btn-ghost" (click)="cerrarFormulario()" [disabled]="guardandoFormulario">Cancelar</button>
+          <ng-container *ngIf="isAdmin">
+            <button type="button" class="btn trf-btn-directo" (click)="enviarFormulario('directo')"
+              [disabled]="guardandoFormulario || !formularioValido">
+              <span *ngIf="guardandoFormulario" class="spinner-border spinner-border-sm me-1"></span>
+              <i *ngIf="!guardandoFormulario" class="bi bi-lightning-fill me-1"></i>Transferir ahora
+            </button>
+          </ng-container>
+          <button type="button" class="btn trf-btn-primary" (click)="enviarFormulario('solicitar')"
+            [disabled]="guardandoFormulario || !formularioValido">
+            <span *ngIf="guardandoFormulario" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!guardandoFormulario" class="bi bi-check2-circle me-1"></i>
+            {{ guardandoFormulario ? 'Guardando...' : 'Solicitar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- ============================================================ -->
+  <!-- PANEL DE DETALLE -->
+  <!-- ============================================================ -->
+  <ng-container *ngIf="detalleAbierto && detalle">
+    <div class="trf-offcanvas-overlay activo" (click)="cerrarDetalle()"></div>
+    <aside class="trf-offcanvas activo">
+      <div class="trf-offcanvas-head">
+        <div>
+          <span class="trf-eyebrow">Detalle de transferencia</span>
+          <h3 class="mb-0"><span class="trf-codigo">{{ detalle.codigo }}</span></h3>
+        </div>
+        <button type="button" class="trf-modal-close" (click)="cerrarDetalle()">&times;</button>
+      </div>
+      <div class="trf-offcanvas-body">
+        <div class="alert alert-warning py-2 small" *ngIf="detalle.advertencia">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ detalle.advertencia }}
+        </div>
+
+        <div class="trf-detalle-resumen">
+          <span class="trf-badge-estado" [ngClass]="getEstadoBadge(detalle.estado)">{{ getEstadoTexto(detalle.estado) }}</span>
+          <span class="trf-detalle-dato"><strong>{{ detalle.cantidad }}</strong> unidades</span>
+          <span class="trf-detalle-dato">{{ detalle.ubicacionOrigenCodigo }} <i class="bi bi-arrow-right mx-1"></i> {{ detalle.ubicacionDestinoCodigo }}</span>
+        </div>
+
+        <div class="row g-2 small">
+          <div class="col-6"><span class="trf-campo-label">Producto</span><div class="fw-semibold">{{ detalle.productoNombre }}</div></div>
+          <div class="col-6"><span class="trf-campo-label">Lote</span><div><span class="trf-codigo">{{ detalle.loteNumero }}</span></div></div>
+          <div class="col-6"><span class="trf-campo-label">Origen</span><div>{{ detalle.ubicacionOrigenCodigo }} · {{ detalle.ubicacionOrigenNombre }}</div></div>
+          <div class="col-6"><span class="trf-campo-label">Destino</span><div>{{ detalle.ubicacionDestinoCodigo }} · {{ detalle.ubicacionDestinoNombre }}</div></div>
+          <div class="col-6"><span class="trf-campo-label">Solicitante</span><div>{{ detalle.usuarioSolicitaNombre }}</div></div>
+          <div class="col-6"><span class="trf-campo-label">Resolutor</span><div>{{ detalle.usuarioResuelveNombre || '—' }}</div></div>
+        </div>
+
+        <h6 class="trf-seccion mt-4"><i class="bi bi-bezier2 me-1"></i>Línea de tiempo</h6>
+        <div class="trf-timeline">
+          <div class="trf-timeline-item">
+            <span class="trf-timeline-punto solicitud"></span>
+            <div>
+              <div class="fw-semibold small">Solicitada por {{ detalle.usuarioSolicitaNombre }}</div>
+              <div class="text-muted small">{{ detalle.fechaSolicitud | date:'dd/MM/yyyy HH:mm' }}</div>
+              <div class="small mt-1"><span class="trf-campo-label">Motivo:</span> {{ detalle.motivo }}</div>
+            </div>
+          </div>
+          <div class="trf-timeline-item" *ngIf="detalle.estado === 'COMPLETADA'">
+            <span class="trf-timeline-punto completada"></span>
+            <div>
+              <div class="fw-semibold small text-success">Completada por {{ detalle.usuarioResuelveNombre }}</div>
+              <div class="text-muted small">{{ detalle.fechaResolucion | date:'dd/MM/yyyy HH:mm' }}</div>
+              <div class="small mt-1">Se movieron {{ detalle.cantidad }} u. de {{ detalle.ubicacionOrigenCodigo }} a {{ detalle.ubicacionDestinoCodigo }}.</div>
+            </div>
+          </div>
+          <div class="trf-timeline-item" *ngIf="detalle.estado === 'ANULADA'">
+            <span class="trf-timeline-punto anulada"></span>
+            <div>
+              <div class="fw-semibold small text-secondary">Anulada por {{ detalle.usuarioResuelveNombre }}</div>
+              <div class="text-muted small">{{ detalle.fechaResolucion | date:'dd/MM/yyyy HH:mm' }}</div>
+              <div class="small mt-1"><span class="trf-campo-label">Motivo de anulación:</span> {{ detalle.motivoAnulacion }}</div>
+            </div>
+          </div>
+          <div class="trf-timeline-item" *ngIf="detalle.estado === 'SOLICITADA'">
+            <span class="trf-timeline-punto pendiente"></span>
+            <div>
+              <div class="fw-semibold small text-warning">Pendiente de resolución</div>
+              <div class="text-muted small">{{ antiguedad(detalle.fechaSolicitud) }} · {{ detalle.fechaSolicitud | date:'dd/MM/yyyy HH:mm' }}</div>
+            </div>
+          </div>
+        </div>
+
+        <h6 class="trf-seccion mt-4"><i class="bi bi-geo-alt me-1"></i>Distribución actual del lote</h6>
+        <p class="text-muted small" *ngIf="cargandoDetalle">Cargando distribución...</p>
+        <div class="table-responsive" *ngIf="!cargandoDetalle && distribucionDetalle.length > 0">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th class="text-center">Cantidad</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let d of distribucionDetalle" [class.trf-fila-origen]="d.ubicacionId === detalle.ubicacionOrigenId" [class.trf-fila-destino]="d.ubicacionId === detalle.ubicacionDestinoId">
+                <td><span class="trf-codigo">{{ d.ubicacionCodigo }}</span></td>
+                <td>{{ d.ubicacionNombre }}</td>
+                <td><span class="trf-badge-tipo">{{ d.ubicacionTipo }}</span></td>
+                <td class="text-center fw-bold">{{ d.cantidad }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="text-muted small" *ngIf="!cargandoDetalle && distribucionDetalle.length === 0">
+          Sin distribución registrada para este lote.
+        </p>
+        <p class="trf-nota">
+          <i class="bi bi-info-circle me-1"></i>
+          El backend no entrega la distribución previa a la transferencia; se muestra la distribución actual del lote
+          (origen y destino resaltados cuando aparecen).
+        </p>
+
+        <div class="d-flex gap-2 mt-3" *ngIf="detalle.estado === 'SOLICITADA'">
+          <button type="button" class="btn trf-btn-completar flex-fill" *ngIf="puedeCompletar(detalle)"
+            [disabled]="completandoId === detalle.id" (click)="completar(detalle)">
+            <span *ngIf="completandoId === detalle.id" class="spinner-border spinner-border-sm me-1"></span>
+            Completar
+          </button>
+          <button type="button" class="btn trf-btn-anular flex-fill" *ngIf="puedeAnular(detalle)"
+            [disabled]="anulandoId === detalle.id" (click)="anular(detalle)">
+            <span *ngIf="anulandoId === detalle.id" class="spinner-border spinner-border-sm me-1"></span>
+            Anular
+          </button>
+        </div>
+      </div>
+    </aside>
+  </ng-container>
+
+</div>

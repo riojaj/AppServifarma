@@ -12,11 +12,13 @@ import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Caja;
 import com.example.proyecto.app.entity.DetalleDevolucion;
 import com.example.proyecto.app.entity.DetalleVenta;
+import com.example.proyecto.app.entity.DetalleVentaUbicacion;
 import com.example.proyecto.app.entity.Devolucion;
 import com.example.proyecto.app.entity.DevolucionPago;
 import com.example.proyecto.app.entity.MovimientoCaja;
 import com.example.proyecto.app.entity.MovimientoStock;
 import com.example.proyecto.app.entity.NotaCredito;
+import com.example.proyecto.app.entity.Ubicacion;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.entity.Venta;
 import com.example.proyecto.app.entity.VentaPago;
@@ -29,6 +31,7 @@ import com.example.proyecto.app.exception.VentaAnuladaException;
 import com.example.proyecto.app.repository.CajaRepository;
 import com.example.proyecto.app.repository.DetalleDevolucionRepository;
 import com.example.proyecto.app.repository.DetalleVentaRepository;
+import com.example.proyecto.app.repository.DetalleVentaUbicacionRepository;
 import com.example.proyecto.app.repository.DevolucionPagoRepository;
 import com.example.proyecto.app.repository.DevolucionRepository;
 import com.example.proyecto.app.repository.LoteRepository;
@@ -41,6 +44,7 @@ import com.example.proyecto.app.repository.VentaRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.ComprobanteEmisionService;
 import com.example.proyecto.app.service.DevolucionService;
+import com.example.proyecto.app.service.LoteStockService;
 import com.example.proyecto.app.service.ParametroSistemaService;
 import com.example.proyecto.app.util.SecurityUtils;
 import jakarta.persistence.criteria.Predicate;
@@ -99,6 +103,8 @@ public class DevolucionServiceImpl implements DevolucionService {
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final SecurityUtils securityUtils;
     private final PasswordEncoder passwordEncoder;
+    private final LoteStockService loteStockService;
+    private final DetalleVentaUbicacionRepository detalleVentaUbicacionRepository;
 
     // ==============================
     // CONSULTA DE VENTA PARA DEVOLUCIÓN
@@ -369,41 +375,84 @@ public class DevolucionServiceImpl implements DevolucionService {
 
     private void registrarMovimientoStock(Devolucion devolucion, DetalleVenta detalle,
                                           int cantidad, DetalleDevolucion.EstadoProducto estado) {
-        var lote = detalle.getLote();
         var usuario = devolucion.getUsuarioAutorizador() != null
                 ? devolucion.getUsuarioAutorizador() : devolucion.getUsuarioSolicitante();
 
         if (estado == DetalleDevolucion.EstadoProducto.apto) {
-            lote.setCantidad(valorSeguro(lote.getCantidad()) + cantidad);
-            if (lote.getEstado() == com.example.proyecto.app.entity.Lote.EstadoLote.agotado) {
-                lote.setEstado(com.example.proyecto.app.entity.Lote.EstadoLote.activo);
-            }
-            loteRepository.save(lote);
-
-            movimientoStockRepository.save(MovimientoStock.builder()
-                    .lote(lote)
-                    .usuario(usuario)
-                    .tipoMovimiento(MovimientoStock.TipoMovimiento.devolucion)
-                    .cantidad(cantidad)
-                    .costoUnitario(lote.getPrecioCompra())
-                    .referenciaId(devolucion.getVenta().getId())
-                    .devolucionId(devolucion.getId())
-                    .observacion("Devolución APTO - Venta ID: " + devolucion.getVenta().getId())
-                    .build());
+            // RF36: se repone en las mismas ubicaciones de las que salió la venta.
+            reponerEnUbicaciones(devolucion, detalle, cantidad, usuario);
         } else {
             // DAÑADO o VENCIDO: se registra merma y no se repone stock.
-            movimientoStockRepository.save(MovimientoStock.builder()
-                    .lote(lote)
-                    .usuario(usuario)
-                    .tipoMovimiento(MovimientoStock.TipoMovimiento.merma)
-                    .cantidad(cantidad)
-                    .costoUnitario(lote.getPrecioCompra())
-                    .referenciaId(devolucion.getVenta().getId())
-                    .devolucionId(devolucion.getId())
-                    .observacion("Devolución " + estado.name().toUpperCase()
-                            + " (merma) - Venta ID: " + devolucion.getVenta().getId())
-                    .build());
+            registrarMovimiento(devolucion, detalle.getLote(), usuario, cantidad,
+                    MovimientoStock.TipoMovimiento.merma,
+                    "Devolución " + estado.name().toUpperCase()
+                            + " (merma) - Venta ID: " + devolucion.getVenta().getId());
         }
+    }
+
+    private void reponerEnUbicaciones(Devolucion devolucion, DetalleVenta detalle, int cantidad,
+                                      Usuario usuario) {
+        int restante = cantidad;
+        String motivo = "Devolución APTO - Venta ID: " + devolucion.getVenta().getId();
+
+        List<DetalleVentaUbicacion> asignaciones =
+                detalleVentaUbicacionRepository.findByDetalleVentaId(detalle.getId());
+        for (DetalleVentaUbicacion asignacion : asignaciones) {
+            if (restante == 0) {
+                break;
+            }
+            int reponer = Math.min(asignacion.getCantidad(), restante);
+            if (reponer <= 0) {
+                continue;
+            }
+            Integer ubicacionDestino = resolverUbicacionDevolucion(asignacion);
+            loteStockService.ingresar(asignacion.getLote().getId(),
+                    ubicacionDestino, reponer, motivo);
+            registrarMovimiento(devolucion, asignacion.getLote(), usuario, reponer,
+                    MovimientoStock.TipoMovimiento.devolucion, motivo);
+            restante -= reponer;
+        }
+
+        if (restante > 0) {
+            // Ventas previas a RF36 sin trazabilidad por ubicación: ubicación por defecto.
+            loteStockService.ingresar(detalle.getLote().getId(), null, restante, motivo);
+            registrarMovimiento(devolucion, detalle.getLote(), usuario, restante,
+                    MovimientoStock.TipoMovimiento.devolucion, motivo);
+        }
+    }
+
+    /**
+     * Usa la ubicación original de la venta solo si sigue activa y respeta la
+     * cadena de frío; en caso contrario devuelve {@code null} para que
+     * LoteStockService resuelva la ubicación por defecto del tipo correcto.
+     */
+    private Integer resolverUbicacionDevolucion(DetalleVentaUbicacion asignacion) {
+        Ubicacion ubicacion = asignacion.getUbicacion();
+        if (ubicacion == null || !Boolean.TRUE.equals(ubicacion.getActiva())) {
+            return null;
+        }
+        boolean requiereFrio = Boolean.TRUE.equals(
+                asignacion.getLote().getProducto().getRequiereCadenaFrio());
+        if (requiereFrio && ubicacion.getTipo() != Ubicacion.TipoUbicacion.REFRIGERADO) {
+            return null;
+        }
+        return ubicacion.getId();
+    }
+
+    private void registrarMovimiento(Devolucion devolucion,
+                                     com.example.proyecto.app.entity.Lote lote,
+                                     Usuario usuario, int cantidad,
+                                     MovimientoStock.TipoMovimiento tipo, String observacion) {
+        movimientoStockRepository.save(MovimientoStock.builder()
+                .lote(lote)
+                .usuario(usuario)
+                .tipoMovimiento(tipo)
+                .cantidad(cantidad)
+                .costoUnitario(lote.getPrecioCompra())
+                .referenciaId(devolucion.getVenta().getId())
+                .devolucionId(devolucion.getId())
+                .observacion(observacion)
+                .build());
     }
 
     /**

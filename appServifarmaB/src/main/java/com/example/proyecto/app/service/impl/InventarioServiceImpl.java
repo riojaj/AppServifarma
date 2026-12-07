@@ -13,6 +13,7 @@ import com.example.proyecto.app.repository.ParametroSistemaRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.service.InventarioService;
+import com.example.proyecto.app.service.LoteStockService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class InventarioServiceImpl implements InventarioService {
     private final UsuarioRepository usuarioRepository;
     private final MovimientoStockRepository movimientoStockRepository;
     private final ParametroSistemaRepository parametroSistemaRepository;
+    private final LoteStockService loteStockService;
 
     // ==============================
     // CÁLCULO DE STOCK
@@ -95,9 +97,9 @@ public class InventarioServiceImpl implements InventarioService {
             );
         }
 
-        // 4. Descontar cantidad
-        lote.setCantidad(lote.getCantidad() - cantidad);
-        loteRepository.save(lote);
+        // 4. Descontar cantidad por ubicación (RF36)
+        loteStockService.retirarDesdeDisponibles(lote.getId(), cantidad,
+                "Descuento por venta ID: " + referenciaId);
 
         // 5. Registrar movimiento de stock
         Usuario usuario = usuarioRepository.findById(usuarioId)

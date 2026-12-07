@@ -19,6 +19,16 @@ public interface AlertaRepository extends JpaRepository<Alerta, Integer>, JpaSpe
 
     Optional<Alerta> findByClaveActiva(String claveActiva);
 
+    /**
+     * RF36: evita duplicar la alerta de inconsistencia de un lote dentro de la
+     * ventana indicada (por ejemplo, 24 horas).
+     */
+    boolean existsByTipoAndReferenciaAndFechaCreacionAfter(Alerta.TipoAlerta tipo,
+                                                           Integer referencia,
+                                                           LocalDateTime fecha);
+
+    List<Alerta> findByTipoAndEstadoIn(Alerta.TipoAlerta tipo, Collection<Alerta.EstadoAlerta> estados);
+
     /** Alertas vigentes de los tipos que alimentan el resumen diario (RF40). */
     List<Alerta> findByEstadoInAndTipoIn(Collection<Alerta.EstadoAlerta> estados,
                                          Collection<Alerta.TipoAlerta> tipos);

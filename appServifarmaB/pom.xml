@@ -108,6 +108,16 @@
 			<scope>provided</scope>
 		</dependency>
 
+		<!-- Binding Lombok-MapStruct: también como dependencia para que el
+		     IDE (Eclipse/JDT) lo incluya en su factory path; Maven ya lo
+		     usa vía annotationProcessorPaths. Debe ir después del processor. -->
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok-mapstruct-binding</artifactId>
+			<version>0.2.0</version>
+			<scope>provided</scope>
+		</dependency>
+
 		<!-- JJWT actualizado -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>

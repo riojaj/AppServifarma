@@ -41,6 +41,21 @@
       <i class="bi bi-arrow-left-right"></i> <span>Movimientos de Stock</span>
     </a>
 
+    <!-- RF36: ubicaciones físicas (admin y vendedor) -->
+    <a *ngIf="puedeDevolver" routerLink="/ubicaciones" routerLinkActive="active" class="nav-item">
+      <i class="bi bi-geo-alt"></i> <span>Gestión de Ubicaciones</span>
+    </a>
+
+    <!-- RF37: transferencias de stock entre ubicaciones (admin y vendedor; badge solo admin) -->
+    <a *ngIf="puedeDevolver" routerLink="/transferencias" routerLinkActive="active" class="nav-item">
+      <i class="bi bi-arrow-right-circle"></i> <span>Transferencias</span>
+      <ng-container *ngIf="isAdmin && (transferenciasPendientes$ | async) as pendientes">
+        <span *ngIf="pendientes > 0" class="nav-badge nivel-media">
+          {{ pendientes > 99 ? '99+' : pendientes }}
+        </span>
+      </ng-container>
+    </a>
+
     <a routerLink="/clientes" routerLinkActive="active" class="nav-item">
       <i class="bi bi-person-badge"></i> <span>Clientes</span>
     </a>

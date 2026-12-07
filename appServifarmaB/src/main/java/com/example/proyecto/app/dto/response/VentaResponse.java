@@ -40,4 +40,7 @@ public class VentaResponse {
 
     // Comprobante electrónico emitido (RF33)
     private ComprobanteResumenResponse comprobante;
+
+    // RF36: ubicaciones desde las que se retiró el stock de la venta
+    private List<PickingLineaResponse> planUbicaciones;
 }

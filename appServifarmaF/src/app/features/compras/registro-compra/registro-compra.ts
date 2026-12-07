@@ -4,12 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import Swal from 'sweetalert2';
 import { AuthService } from '../../../core/auth';
-import { OrdenCompra, RegistroCompraLineaRequest } from '../../../core/models/orden-compra.model';
+import { OrdenCompra, OrdenCompraDetalle, RegistroCompraLineaRequest } from '../../../core/models/orden-compra.model';
 import { Producto } from '../../../core/models/producto.model';
 import { Proveedor } from '../../../core/models/proveedor.model';
+import { Ubicacion, UbicacionCantidad } from '../../../core/models/ubicacion.model';
 import { OrdenCompraService } from '../../../core/services/orden-compra';
 import { ProductoService } from '../../../core/services/producto';
 import { ProveedorService } from '../../../core/services/proveedor';
+import { UbicacionService } from '../../../core/services/ubicacion';
 
 interface LineaForm extends RegistroCompraLineaRequest {
   productoNombre: string;
@@ -39,11 +41,16 @@ export class RegistroCompraComponent implements OnInit {
   lineas: LineaForm[] = [];
   recepcionCantidades: Record<number, number> = {};
   recepcionPrecios: Record<number, number | null> = {};
+  ubicacionesActivas: Ubicacion[] = [];
+  recepcionUbicaciones: Record<number, number | null> = {};
+  recepcionRepartoActivo: Record<number, boolean> = {};
+  recepcionDistribuciones: Record<number, UbicacionCantidad[]> = {};
 
   constructor(
     private ordenCompraService: OrdenCompraService,
     private proveedorService: ProveedorService,
     private productoService: ProductoService,
+    private ubicacionService: UbicacionService,
     public authService: AuthService,
     private cdr: ChangeDetectorRef
   ) {}
@@ -51,7 +58,19 @@ export class RegistroCompraComponent implements OnInit {
   ngOnInit(): void {
     this.cargarCatalogos();
     this.cargarUmbral();
+    this.cargarUbicacionesActivas();
     this.agregarLinea();
+  }
+
+  cargarUbicacionesActivas(): void {
+    this.ubicacionService.listar(true).subscribe({
+      next: (data) => {
+        this.ubicacionesActivas = data || [];
+        if (this.compraSeleccionada) this.inicializarRecepcionUbicaciones();
+        this.cdr.detectChanges();
+      },
+      error: () => { this.ubicacionesActivas = []; }
+    });
   }
 
   get esAdmin(): boolean {
@@ -72,7 +91,11 @@ export class RegistroCompraComponent implements OnInit {
       error: () => this.mostrarError('No se pudieron cargar los proveedores.')
     });
     this.productoService.listar().subscribe({
-      next: (data) => { this.productos = (data || []).filter(p => p.id); this.cdr.detectChanges(); },
+      next: (data) => {
+        this.productos = (data || []).filter(p => p.id);
+        if (this.compraSeleccionada) this.inicializarRecepcionUbicaciones();
+        this.cdr.detectChanges();
+      },
       error: () => this.mostrarError('No se pudieron cargar los productos.')
     });
   }
@@ -231,6 +254,10 @@ export class RegistroCompraComponent implements OnInit {
           this.recepcionCantidades[d.id] = d.pendiente ?? 0;
           this.recepcionPrecios[d.id] = d.precioVenta ?? (this.productoPrecioActual(d.productoId) || null);
         });
+        this.recepcionUbicaciones = {};
+        this.recepcionRepartoActivo = {};
+        this.recepcionDistribuciones = {};
+        this.inicializarRecepcionUbicaciones();
         this.cargando = false;
         this.cdr.detectChanges();
       },
@@ -242,17 +269,186 @@ export class RegistroCompraComponent implements OnInit {
     this.compraSeleccionada = null;
     this.recepcionCantidades = {};
     this.recepcionPrecios = {};
+    this.recepcionUbicaciones = {};
+    this.recepcionRepartoActivo = {};
+    this.recepcionDistribuciones = {};
+  }
+
+  esCadenaFrioProducto(productoId: number): boolean {
+    return !!this.productos.find(p => p.id === productoId)?.requiereCadenaFrio;
+  }
+
+  ubicacionesPermitidasParaProducto(productoId: number): Ubicacion[] {
+    if (this.esCadenaFrioProducto(productoId)) {
+      return this.ubicacionesActivas.filter(u => u.tipo === 'REFRIGERADO');
+    }
+    return this.ubicacionesActivas;
+  }
+
+  ubicacionDefectoPara(productoId: number): number | null {
+    const tipo = this.esCadenaFrioProducto(productoId) ? 'REFRIGERADO' : 'ALMACEN';
+    const candidatas = this.ubicacionesActivas.filter(u => u.tipo === tipo && u.activa);
+    const defecto = candidatas.find(u => u.esDefecto);
+    return (defecto || candidatas[0])?.id ?? null;
+  }
+
+  inicializarRecepcionUbicaciones(): void {
+    if (!this.compraSeleccionada) return;
+    (this.compraSeleccionada.detalles || []).forEach(d => {
+      const permitidas = this.ubicacionesPermitidasParaProducto(d.productoId);
+      const actual = this.recepcionUbicaciones[d.id];
+      if (actual == null || !permitidas.some(u => u.id === actual)) {
+        this.recepcionUbicaciones[d.id] = this.ubicacionDefectoPara(d.productoId);
+      }
+      if (!this.recepcionDistribuciones[d.id]?.length) {
+        this.recepcionDistribuciones[d.id] = [{
+          ubicacionId: this.recepcionUbicaciones[d.id] ?? 0,
+          cantidad: Math.trunc(Number(this.recepcionCantidades[d.id]) || 0)
+        }];
+      } else {
+        // Si la fila quedó sin ubicación válida (p. ej. las ubicaciones
+        // llegaron después de seleccionar la compra), se corrige al defecto.
+        const filas = this.recepcionDistribuciones[d.id];
+        filas.forEach((fila, idx) => {
+          const valida = !!fila.ubicacionId && permitidas.some(u => u.id === fila.ubicacionId);
+          if (!valida) {
+            const libre = permitidas.find(u => u.id != null
+              && !filas.some((otra, oi) => oi !== idx && otra.ubicacionId === u.id));
+            fila.ubicacionId = libre?.id ?? this.recepcionUbicaciones[d.id] ?? 0;
+          }
+        });
+      }
+    });
+  }
+
+  alternarReparto(d: OrdenCompraDetalle): void {
+    const activo = !this.recepcionRepartoActivo[d.id];
+    this.recepcionRepartoActivo[d.id] = activo;
+    if (activo) {
+      if (!this.recepcionDistribuciones[d.id]?.length) {
+        this.recepcionDistribuciones[d.id] = [{
+          ubicacionId: this.recepcionUbicaciones[d.id] ?? this.ubicacionDefectoPara(d.productoId) ?? 0,
+          cantidad: Math.trunc(Number(this.recepcionCantidades[d.id]) || 0)
+        }];
+      } else if (this.recepcionDistribuciones[d.id].length === 1) {
+        this.recepcionDistribuciones[d.id][0].cantidad =
+          Math.trunc(Number(this.recepcionCantidades[d.id]) || 0);
+        if (!this.recepcionDistribuciones[d.id][0].ubicacionId) {
+          this.recepcionDistribuciones[d.id][0].ubicacionId =
+            this.recepcionUbicaciones[d.id] ?? this.ubicacionDefectoPara(d.productoId) ?? 0;
+        }
+      }
+    }
+    this.cdr.detectChanges();
+  }
+
+  agregarFilaReparto(d: OrdenCompraDetalle): void {
+    if (!this.recepcionDistribuciones[d.id]) this.recepcionDistribuciones[d.id] = [];
+    const usadas = new Set(this.recepcionDistribuciones[d.id].map(f => f.ubicacionId));
+    const libre = this.ubicacionesPermitidasParaProducto(d.productoId).find(u => u.id != null && !usadas.has(u.id));
+    this.recepcionDistribuciones[d.id].push({
+      ubicacionId: libre?.id ?? 0,
+      cantidad: 0
+    });
+    this.cdr.detectChanges();
+  }
+
+  quitarFilaReparto(d: OrdenCompraDetalle, indice: number): void {
+    const filas = this.recepcionDistribuciones[d.id];
+    if (!filas || filas.length <= 1) return;
+    filas.splice(indice, 1);
+    this.cdr.detectChanges();
+  }
+
+  onCantidadRecibidaChange(d: OrdenCompraDetalle): void {
+    if (!this.recepcionRepartoActivo[d.id]) return;
+    const filas = this.recepcionDistribuciones[d.id];
+    if (filas?.length === 1) {
+      filas[0].cantidad = Math.trunc(Number(this.recepcionCantidades[d.id]) || 0);
+    }
+  }
+
+  sumaDistribucion(detalleId: number): number {
+    return (this.recepcionDistribuciones[detalleId] || [])
+      .reduce((acc, f) => acc + Math.trunc(Number(f.cantidad) || 0), 0);
+  }
+
+  sumaCuadra(d: OrdenCompraDetalle): boolean {
+    return Math.trunc(this.sumaDistribucion(d.id))
+      === Math.trunc(Number(this.recepcionCantidades[d.id]) || 0);
+  }
+
+  distribucionValida(d: OrdenCompraDetalle): boolean {
+    const cantidad = Math.trunc(Number(this.recepcionCantidades[d.id]) || 0);
+    if (cantidad <= 0) return true;
+    if (!this.recepcionRepartoActivo[d.id]) {
+      if (!this.ubicacionesActivas.length) return true;
+      const ubicacionId = this.recepcionUbicaciones[d.id];
+      if (!ubicacionId) return false;
+      const ubicacion = this.ubicacionesActivas.find(u => u.id === ubicacionId);
+      return !!ubicacion && (!this.esCadenaFrioProducto(d.productoId) || ubicacion.tipo === 'REFRIGERADO');
+    }
+    const filas = this.recepcionDistribuciones[d.id] || [];
+    if (!filas.length || filas.some(f => !f.ubicacionId || Number(f.cantidad) < 0)) return false;
+    if (new Set(filas.map(f => f.ubicacionId)).size !== filas.length) return false;
+    if (this.esCadenaFrioProducto(d.productoId)) {
+      const idsPermitidos = new Set(this.ubicacionesPermitidasParaProducto(d.productoId).map(u => u.id));
+      if (filas.some(f => !idsPermitidos.has(f.ubicacionId))) return false;
+    }
+    return Math.trunc(this.sumaDistribucion(d.id)) === cantidad;
+  }
+
+  hayErroresRecepcion(): boolean {
+    if (!this.compraSeleccionada) return false;
+    return (this.compraSeleccionada.detalles || []).some(d =>
+      (Number(this.recepcionCantidades[d.id]) || 0) > 0 && !this.distribucionValida(d)
+    );
+  }
+
+  private validarRecepcion(): string | null {
+    const detalles = this.compraSeleccionada?.detalles || [];
+    for (const d of detalles) {
+      const cantidad = Math.trunc(Number(this.recepcionCantidades[d.id]) || 0);
+      if (cantidad <= 0) continue;
+      if (!this.ubicacionesActivas.length) {
+        return 'No hay ubicaciones activas configuradas. Ve a Gestión de ubicaciones y crea al menos una ubicación (ALMACEN y REFRIGERADO si vendes productos de cadena de frío).';
+      }
+      if (this.recepcionRepartoActivo[d.id]) {
+        const suma = this.sumaDistribucion(d.id);
+        if (suma !== cantidad) {
+          return `${d.productoNombre}: la suma del reparto (${suma}) debe ser igual a la cantidad recibida (${cantidad}).`;
+        }
+        if (!this.distribucionValida(d)) {
+          return `${d.productoNombre}: revisa las ubicaciones del reparto (sin duplicados y válidas para el producto).`;
+        }
+      } else if (this.ubicacionesActivas.length && !this.distribucionValida(d)) {
+        return `${d.productoNombre}: selecciona una ubicación de destino válida${this.esCadenaFrioProducto(d.productoId) ? ' (REFRIGERADO por cadena de frío)' : ''}.`;
+      }
+    }
+    return null;
   }
 
   recepcionar(): void {
     if (!this.compraSeleccionada) return;
+    const errorUbicacion = this.validarRecepcion();
+    if (errorUbicacion) { this.mostrarError(errorUbicacion); return; }
     const lineas = (this.compraSeleccionada.detalles || [])
       .filter(d => (Number(this.recepcionCantidades[d.id]) || 0) > 0)
-      .map(d => ({
-        detalleId: d.id,
-        cantidadRecibida: Number(this.recepcionCantidades[d.id]),
-        precioVenta: this.normalizarPrecio(this.recepcionPrecios[d.id])
-      }));
+      .map(d => {
+        const enReparto = !!this.recepcionRepartoActivo[d.id];
+        const distribucion = enReparto
+          ? (this.recepcionDistribuciones[d.id] || [])
+              .map(f => ({ ubicacionId: Number(f.ubicacionId), cantidad: Math.trunc(Number(f.cantidad) || 0) }))
+              .filter(f => f.cantidad > 0)
+          : undefined;
+        return {
+          detalleId: d.id,
+          cantidadRecibida: Math.trunc(Number(this.recepcionCantidades[d.id])),
+          precioVenta: this.normalizarPrecio(this.recepcionPrecios[d.id]),
+          ubicacionId: enReparto ? null : (this.recepcionUbicaciones[d.id] ?? null),
+          distribucion: distribucion?.length ? distribucion : undefined
+        };
+      });
     if (!lineas.length) { this.mostrarError('Ingrese al menos una cantidad a recibir.'); return; }
 
     const hayCorto = (this.compraSeleccionada.detalles || []).some(d =>

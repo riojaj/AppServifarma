@@ -70,6 +70,14 @@ public class Producto {
     @Builder.Default
     private AfectacionIgv afectacionIgv = AfectacionIgv.GRAVADO;
 
+    /**
+     * RF36: indica si el producto exige cadena de frío. Su stock solo puede
+     * ubicarse en ubicaciones de tipo REFRIGERADO.
+     */
+    @Column(name = "requiere_cadena_frio", nullable = false)
+    @Builder.Default
+    private Boolean requiereCadenaFrio = false;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

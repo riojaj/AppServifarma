@@ -99,6 +99,14 @@ public interface MovimientoStockRepository extends JpaRepository<MovimientoStock
      */
     List<MovimientoStock> findByReferenciaId(Integer referenciaId);
 
+    @Query("SELECT COALESCE(SUM(m.cantidad * COALESCE(m.costoUnitario, m.lote.precioCompra)), 0) " +
+            "FROM MovimientoStock m JOIN m.lote l JOIN l.producto p " +
+            "WHERE m.tipoMovimiento = :tipo AND m.fecha >= :inicio AND m.fecha < :fin " +
+            "AND (:categoriaId IS NULL OR p.categoria.id = :categoriaId)")
+    BigDecimal sumMermasSemio(@Param("tipo") MovimientoStock.TipoMovimiento tipo,
+                              @Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin,
+                              @Param("categoriaId") Integer categoriaId);
+
     /**
      * Obtiene movimientos con observación que contenga una cadena específica (búsqueda parcial).
      */

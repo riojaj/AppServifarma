@@ -1,9 +1,10 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { AuthService } from '../../auth';
 import { AlertaService } from '../../services/alerta';
 import { AlertasResumen } from '../../models/alerta.model';
+import { TransferenciaService } from '../../services/transferencia';
 
 @Component({
   selector: 'app-sidebar',
@@ -12,7 +13,7 @@ import { AlertasResumen } from '../../models/alerta.model';
   templateUrl: './sidebar.html',
   styleUrls: ['./sidebar.css']
 })
-export class SidebarComponent implements OnInit {
+export class SidebarComponent implements OnInit, OnDestroy {
   nombreCompleto: string = '';
   usuario: string = '';
   rol: string = '';
@@ -22,11 +23,16 @@ export class SidebarComponent implements OnInit {
   constructor(
     private authService: AuthService,
     private alertaService: AlertaService,
+    private transferenciaService: TransferenciaService,
     private router: Router
   ) {}
 
   get resumen$() {
     return this.alertaService.resumen$;
+  }
+
+  get transferenciasPendientes$() {
+    return this.transferenciaService.pendientes$;
   }
 
   ngOnInit(): void {
@@ -36,6 +42,13 @@ export class SidebarComponent implements OnInit {
     this.rol = rolRaw.charAt(0).toUpperCase() + rolRaw.slice(1).toLowerCase();
     this.isAdmin = rolRaw.toUpperCase() === 'ADMIN';
     this.puedeDevolver = this.isAdmin || rolRaw.toUpperCase() === 'VENDEDOR';
+    if (this.isAdmin) {
+      this.transferenciaService.iniciarSondeo();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.transferenciaService.detenerSondeo(true);
   }
 
   claseContador(resumen: AlertasResumen | null): string {

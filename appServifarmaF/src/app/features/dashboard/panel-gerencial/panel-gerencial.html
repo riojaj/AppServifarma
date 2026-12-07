@@ -1,0 +1,578 @@
+<div class="pg-container">
+  <!-- ===================== ENCABEZADO ===================== -->
+  <header class="pg-cabecera">
+    <div>
+      <span class="pg-eyebrow">RF38 · Indicadores gerenciales</span>
+      <h2 class="pg-titulo">
+        <i class="bi bi-speedometer2 me-2" aria-hidden="true"></i>Panel de Indicadores Gerenciales
+      </h2>
+      <div class="pg-periodo">
+        <span><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>{{ periodoAplicadoTexto }}</span>
+        <span *ngIf="categoriaAplicadaNombre" class="pg-chip-categoria">
+          <i class="bi bi-tag me-1" aria-hidden="true"></i>{{ categoriaAplicadaNombre }}
+        </span>
+        <span class="pg-actualizado" [title]="'Datos generados el ' + horaExactaActualizacion">
+          <i class="bi bi-clock-history me-1" aria-hidden="true"></i>{{ actualizadoHaceTexto }}
+        </span>
+      </div>
+    </div>
+    <div class="pg-acciones no-print" role="group" aria-label="Acciones del panel">
+      <button type="button" class="pg-btn pg-btn-actualizar" (click)="refrescar()"
+              [disabled]="cargandoInicial || actualizando" aria-label="Actualizar datos del panel">
+        <span *ngIf="actualizando" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+        <i *ngIf="!actualizando" class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+        {{ actualizando ? 'Actualizando...' : 'Actualizar' }}
+      </button>
+      <button type="button" class="pg-btn pg-btn-pdf" (click)="exportarPdf()"
+              [disabled]="exportando || cargandoInicial || !datos" aria-label="Exportar panel a PDF">
+        <span *ngIf="exportando" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+        <i *ngIf="!exportando" class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>
+        {{ exportando ? 'Generando...' : 'Exportar PDF' }}
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================== FILTROS ===================== -->
+  <section class="pg-filtros no-print" aria-label="Filtros del panel gerencial">
+    <div class="pg-rangos">
+      <span class="pg-rangos-etiqueta" id="pg-rangos-label">Rango rápido</span>
+      <div role="group" aria-labelledby="pg-rangos-label" class="d-flex flex-wrap gap-1">
+        <button type="button" class="pg-chip" [class.activo]="filtroActivo === 'hoy'" [attr.aria-pressed]="filtroActivo === 'hoy'" (click)="aplicarFiltroHoy()">Hoy</button>
+        <button type="button" class="pg-chip" [class.activo]="filtroActivo === 'semana'" [attr.aria-pressed]="filtroActivo === 'semana'" (click)="aplicarFiltroSemana()">Semana</button>
+        <button type="button" class="pg-chip" [class.activo]="filtroActivo === 'mes'" [attr.aria-pressed]="filtroActivo === 'mes'" (click)="aplicarFiltroMes()">Mes</button>
+        <button type="button" class="pg-chip" [class.activo]="filtroActivo === 'trimestre'" [attr.aria-pressed]="filtroActivo === 'trimestre'" (click)="aplicarFiltroTrimestre()">Trimestre</button>
+        <button type="button" class="pg-chip" [class.activo]="filtroActivo === '12meses'" [attr.aria-pressed]="filtroActivo === '12meses'" (click)="aplicarFiltro12Meses()">12 meses</button>
+      </div>
+    </div>
+
+    <div class="pg-controles">
+      <div class="pg-campo">
+        <label for="pgFechaInicio">Desde</label>
+        <input id="pgFechaInicio" type="date" class="form-control form-control-sm"
+               [(ngModel)]="fechaInicio" (change)="onFechaCambiada()">
+      </div>
+      <div class="pg-campo">
+        <label for="pgFechaFin">Hasta</label>
+        <input id="pgFechaFin" type="date" class="form-control form-control-sm"
+               [(ngModel)]="fechaFin" (change)="onFechaCambiada()">
+      </div>
+      <div class="pg-campo">
+        <label for="pgCategoria">Categoría</label>
+        <select id="pgCategoria" class="form-select form-select-sm" [(ngModel)]="categoriaIdSeleccionada"
+                (change)="onCategoriaChange()" aria-label="Filtrar por categoría">
+          <option [ngValue]="null">Todas las categorías</option>
+          <option *ngFor="let cat of categorias" [ngValue]="cat.id">{{ cat.nombre }}</option>
+        </select>
+      </div>
+      <span *ngIf="actualizando" class="pg-actualizando" role="status">
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Actualizando...
+      </span>
+    </div>
+
+    <p class="pg-periodo-aplicado mb-0">
+      <i class="bi bi-calendar-range me-1" aria-hidden="true"></i>
+      Periodo aplicado: <strong>{{ periodoAplicadoTexto }}</strong>
+      <span *ngIf="categoriaAplicadaNombre">· Categoría: <strong>{{ categoriaAplicadaNombre }}</strong></span>
+    </p>
+    <p class="pg-alcance mb-0">
+      El rango y la categoría aplican a ventas, utilidad, evolución, top de productos y pagos.
+      «Próximos a vencer» y «Stock bajo» muestran el estado actual al generar el panel y no dependen de las fechas.
+    </p>
+    <div *ngIf="errorFiltro" class="alert alert-warning py-2 px-3 mt-2 mb-0" role="alert">
+      <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ errorFiltro }}
+    </div>
+  </section>
+
+  <!-- Aviso de refresco fallido conservando datos anteriores -->
+  <div *ngIf="errorActualizacion && datos" class="alert alert-warning py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+    <span><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ avisoActualizacionTexto }}.</span>
+    <button type="button" class="btn btn-sm btn-outline-dark no-print" (click)="refrescar()" [disabled]="actualizando">
+      <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reintentar
+    </button>
+  </div>
+
+  <!-- Error de carga inicial -->
+  <div *ngIf="!datos && errorCarga && !cargandoInicial" class="alert alert-danger py-3" role="alert">
+    <i class="bi bi-exclamation-octagon me-2" aria-hidden="true"></i>{{ errorCarga }}
+    <button type="button" class="btn btn-sm btn-outline-danger ms-2 no-print" (click)="refrescar()">
+      <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reintentar
+    </button>
+  </div>
+
+  <ng-container *ngIf="datos as d">
+    <!-- ===================== KPI FIJOS Y DEL RANGO ===================== -->
+    <section class="pg-kpi-grid" aria-label="Indicadores principales">
+      <!-- Ventas de hoy -->
+      <article class="pg-kpi-card">
+        <span class="pg-kpi-icono primario"><i class="bi bi-cart3" aria-hidden="true"></i></span>
+        <div class="pg-kpi-info">
+          <small>Ventas de hoy
+            <i class="bi bi-info-circle pg-info" tabindex="0" aria-label="Cómo se calcula: ventas completadas de hoy en America/Lima menos devoluciones aprobadas de hoy, comparado con ayer."
+               title="Ventas completadas de hoy (America/Lima) menos devoluciones aprobadas de hoy, comparado con ayer."></i>
+          </small>
+          <strong *ngIf="d.kpisFijos.ventasNetasHoy !== 0">{{ d.kpisFijos.ventasNetasHoy | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+          <strong *ngIf="d.kpisFijos.ventasNetasHoy === 0" class="pg-sin-datos">Sin ventas netas hoy</strong>
+          <span class="pg-kpi-nota" *ngIf="d.kpisFijos.variacionVentasHoyPorcentaje !== null; else sinBaseHoy">
+            <span [class]="getVariacionColor(d.kpisFijos.variacionVentasHoyPorcentaje)">
+              <i class="bi" [ngClass]="getVariacionIcono(d.kpisFijos.variacionVentasHoyPorcentaje)" aria-hidden="true"></i>
+              {{ d.kpisFijos.variacionVentasHoyPorcentaje >= 0 ? '+' : '' }}{{ d.kpisFijos.variacionVentasHoyPorcentaje.toFixed(1) }}%
+            </span> frente a ayer
+          </span>
+          <ng-template #sinBaseHoy><span class="pg-kpi-nota">Sin datos del periodo anterior</span></ng-template>
+        </div>
+      </article>
+
+      <!-- Ventas del mes -->
+      <article class="pg-kpi-card">
+        <span class="pg-kpi-icono azul"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+        <div class="pg-kpi-info">
+          <small>Ventas del mes
+            <i class="bi bi-info-circle pg-info" tabindex="0" aria-label="Cómo se calcula: ventas netas del mes en curso hasta hoy, comparado con el mes anterior hasta la misma fecha."
+               title="Ventas netas del mes en curso hasta hoy, comparado con el mes anterior hasta la misma fecha (America/Lima)."></i>
+          </small>
+          <strong *ngIf="d.kpisFijos.ventasNetasMesCurso !== 0">{{ d.kpisFijos.ventasNetasMesCurso | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+          <strong *ngIf="d.kpisFijos.ventasNetasMesCurso === 0" class="pg-sin-datos">Sin ventas netas este mes</strong>
+          <span class="pg-kpi-nota" *ngIf="d.kpisFijos.variacionVentasMesPorcentaje !== null; else sinBaseMes">
+            <span [class]="getVariacionColor(d.kpisFijos.variacionVentasMesPorcentaje)">
+              <i class="bi" [ngClass]="getVariacionIcono(d.kpisFijos.variacionVentasMesPorcentaje)" aria-hidden="true"></i>
+              {{ d.kpisFijos.variacionVentasMesPorcentaje >= 0 ? '+' : '' }}{{ d.kpisFijos.variacionVentasMesPorcentaje.toFixed(1) }}%
+            </span> frente al mes anterior
+          </span>
+          <ng-template #sinBaseMes><span class="pg-kpi-nota">Sin datos del periodo anterior</span></ng-template>
+        </div>
+      </article>
+
+      <!-- Ventas netas del rango -->
+      <article class="pg-kpi-card">
+        <span class="pg-kpi-icono verde"><i class="bi bi-cash-stack" aria-hidden="true"></i></span>
+        <div class="pg-kpi-info">
+          <small>Ventas netas del rango
+            <i class="bi bi-info-circle pg-info" tabindex="0" aria-label="Cómo se calcula: ventas completadas del periodo aplicado menos devoluciones aprobadas del periodo."
+               title="Ventas completadas del periodo aplicado menos devoluciones aprobadas (RF32) del mismo periodo."></i>
+          </small>
+          <strong *ngIf="!sinVentasRango">{{ d.resumenRango.ventasNetas | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+          <strong *ngIf="sinVentasRango" class="pg-sin-datos">Sin ventas en el periodo</strong>
+          <span class="pg-kpi-nota">{{ periodoAplicadoTexto }}</span>
+        </div>
+      </article>
+
+      <!-- Utilidad bruta -->
+      <article class="pg-kpi-card">
+        <span class="pg-kpi-icono morado"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
+        <div class="pg-kpi-info">
+          <small>Utilidad bruta
+            <i class="bi bi-info-circle pg-info" tabindex="0" aria-label="Cómo se calcula: ventas netas menos costo de lo vendido. El costo es unidades vendidas por el costo unitario del lote de origen, menos el costo devuelto."
+               title="Ventas netas menos costo de lo vendido (unidades × costo unitario del lote de origen, menos costo devuelto)."></i>
+          </small>
+          <strong *ngIf="!sinVentasRango">{{ d.resumenRango.utilidadBruta | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+          <strong *ngIf="sinVentasRango" class="pg-sin-datos">Sin ventas: sin utilidad</strong>
+          <span class="pg-kpi-nota" *ngIf="d.resumenRango.margenPorcentual !== null">
+            Margen {{ d.resumenRango.margenPorcentual.toFixed(1) }}% · Costo {{ d.resumenRango.costoVendido | currency:'S/ ':'symbol':'1.2-2' }}
+          </span>
+          <span class="pg-kpi-nota" *ngIf="d.resumenRango.margenPorcentual === null">Sin margen por falta de ventas</span>
+        </div>
+      </article>
+
+      <!-- Ticket promedio -->
+      <article class="pg-kpi-card">
+        <span class="pg-kpi-icono alerta"><i class="bi bi-ticket-perforated" aria-hidden="true"></i></span>
+        <div class="pg-kpi-info">
+          <small>Ticket promedio
+            <i class="bi bi-info-circle pg-info" tabindex="0" aria-label="Cómo se calcula: ventas netas del periodo dividido entre la cantidad de transacciones."
+               title="Ventas netas del periodo dividido entre la cantidad de transacciones completadas."></i>
+          </small>
+          <strong *ngIf="!sinVentasRango">{{ d.resumenRango.ticketPromedio | currency:'S/ ':'symbol':'1.2-2' }}</strong>
+          <strong *ngIf="sinVentasRango" class="pg-sin-datos">—</strong>
+          <span class="pg-kpi-nota">por transacción</span>
+        </div>
+      </article>
+
+      <!-- Transacciones -->
+      <article class="pg-kpi-card">
+        <span class="pg-kpi-icono gris"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+        <div class="pg-kpi-info">
+          <small>Transacciones
+            <i class="bi bi-info-circle pg-info" tabindex="0" aria-label="Cómo se calcula: cantidad de ventas completadas del periodo aplicado."
+               title="Cantidad de ventas completadas del periodo aplicado. Las devoluciones del periodo se informan debajo."></i>
+          </small>
+          <strong>{{ d.resumenRango.cantidadTransacciones | number }}</strong>
+          <span class="pg-kpi-nota" *ngIf="d.resumenRango.cantidadDevoluciones > 0">
+            Devoluciones: {{ d.resumenRango.montoDevoluciones | currency:'S/ ':'symbol':'1.2-2' }} ({{ d.resumenRango.cantidadDevoluciones }})
+          </span>
+          <span class="pg-kpi-nota" *ngIf="d.resumenRango.cantidadDevoluciones === 0">Sin devoluciones en el periodo</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================== EVOLUCIÓN ===================== -->
+    <article class="pg-chart-card pg-chart-wide pg-bloque">
+      <header>
+        <h4><i class="bi bi-graph-up me-2" aria-hidden="true"></i>Evolución de ventas netas</h4>
+        <small>Agregado por {{ granularidadTexto }} · Utilidad bruta del periodo: {{ d.resumenRango.utilidadBruta | currency:'S/ ':'symbol':'1.2-2' }}</small>
+      </header>
+      <div class="pg-chart-wrapper" *ngIf="d.serieVentas.length > 0">
+        <canvas baseChart #evolucionChartRef="base-chart" [data]="evolucionChartData"
+                [options]="evolucionChartOptions" [type]="evolucionChartType"
+                role="img" aria-label="Gráfico de evolución de ventas netas por periodo"></canvas>
+      </div>
+      <div class="pg-estado-vacio" *ngIf="d.serieVentas.length === 0">
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <p>Sin ventas en el periodo aplicado.</p>
+      </div>
+      <p class="pg-interpretacion" *ngIf="interpretacionEvolucion">
+        <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ interpretacionEvolucion }}
+      </p>
+    </article>
+
+    <div class="pg-grid-2">
+      <!-- ===================== TOP 10 ===================== -->
+      <article class="pg-chart-card pg-bloque">
+        <header>
+          <h4><i class="bi bi-trophy me-2" aria-hidden="true"></i>Top 10 productos más vendidos</h4>
+          <div class="btn-group btn-group-sm no-print" role="group" aria-label="Métrica del top de productos">
+            <button type="button" class="btn" [class.btn-primary]="topMetrica === 'unidades'"
+                    [class.btn-outline-primary]="topMetrica !== 'unidades'"
+                    [attr.aria-pressed]="topMetrica === 'unidades'" (click)="cambiarMetricaTop('unidades')">Unidades</button>
+            <button type="button" class="btn" [class.btn-primary]="topMetrica === 'importe'"
+                    [class.btn-outline-primary]="topMetrica !== 'importe'"
+                    [attr.aria-pressed]="topMetrica === 'importe'" (click)="cambiarMetricaTop('importe')">Importe</button>
+          </div>
+        </header>
+
+        <div *ngIf="d.topProductos.length > 0">
+          <div class="pg-chart-wrapper pg-chart-tall">
+            <canvas baseChart #topChartRef="base-chart" [data]="topChartData"
+                    [options]="topChartOptions" [type]="topChartType"
+                    role="img" aria-label="Gráfico de barras del top 10 de productos"></canvas>
+          </div>
+          <div class="table-responsive pg-tabla-wrap">
+            <table class="table table-sm align-middle mb-0">
+              <caption class="visually-hidden">Top 10 de productos vendidos en el periodo aplicado</caption>
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Producto</th>
+                  <th scope="col" class="text-end">Unidades</th>
+                  <th scope="col" class="text-end">Importe</th>
+                  <th scope="col" class="text-end">Utilidad</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let producto of d.topProductos; let i = index">
+                  <td>{{ i + 1 }}</td>
+                  <td>
+                    <a routerLink="/productos" [title]="'Ver ' + producto.productoNombre + ' en Inventario'">{{ producto.productoNombre }}</a>
+                  </td>
+                  <td class="text-end">{{ producto.unidadesVendidas | number }}</td>
+                  <td class="text-end">{{ producto.importe | currency:'S/ ':'symbol':'1.2-2' }}</td>
+                  <td class="text-end">{{ producto.utilidadBruta | currency:'S/ ':'symbol':'1.2-2' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pg-estado-vacio" *ngIf="d.topProductos.length === 0">
+          <i class="bi bi-inbox" aria-hidden="true"></i>
+          <p>No hay productos vendidos en el periodo aplicado.</p>
+        </div>
+        <p class="pg-interpretacion" *ngIf="interpretacionTop">
+          <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ interpretacionTop }}
+        </p>
+      </article>
+
+      <!-- ===================== MEDIOS DE PAGO ===================== -->
+      <article class="pg-chart-card pg-bloque">
+        <header>
+          <h4><i class="bi bi-credit-card-2-front me-2" aria-hidden="true"></i>Ventas por medio de pago</h4>
+          <small>Desde registro de pagos (RF35)</small>
+        </header>
+
+        <div *ngIf="totalPagosReales > 0">
+          <div class="pg-chart-wrapper">
+            <canvas baseChart #pagoChartRef="base-chart" [data]="pagoChartData"
+                    [options]="pagoChartOptions" [type]="pagoChartType"
+                    role="img" aria-label="Gráfico de distribución de ventas por medio de pago"></canvas>
+          </div>
+          <ul class="pg-detalle-lista">
+            <li *ngFor="let medio of d.ventasPorMedioPago">
+              <span><span class="pg-punto" [style.background]="colorMedioPago(medio.medioPago)" aria-hidden="true"></span>{{ nombreMedioPago(medio.medioPago) }}</span>
+              <strong>{{ medio.porcentaje.toFixed(1) }}% · {{ medio.monto | currency:'S/ ':'symbol':'1.2-2' }} ({{ medio.cantidadOperaciones | number }} op.)</strong>
+            </li>
+          </ul>
+        </div>
+        <div class="pg-estado-vacio" *ngIf="totalPagosReales === 0">
+          <i class="bi bi-inbox" aria-hidden="true"></i>
+          <p>No se registraron pagos reales en el periodo aplicado.</p>
+        </div>
+
+        <!-- Pagos simulados: aparte, etiquetados, no suman a las ventas reales -->
+        <div class="pg-simulados" *ngIf="hayPagosSimulados">
+          <h5><i class="bi bi-patch-exclamation me-1" aria-hidden="true"></i>Pagos simulados (no suman a las ventas reales)</h5>
+          <ul class="pg-detalle-lista">
+            <li *ngFor="let medio of d.pagosSimulados.porMedioPago">
+              <span>SIMULADO - {{ nombreMedioPago(medio.medioPago) }}</span>
+              <strong>{{ medio.monto | currency:'S/ ':'symbol':'1.2-2' }} ({{ medio.cantidadOperaciones | number }} op.)</strong>
+            </li>
+          </ul>
+          <p class="mb-0"><strong>Total simulado:</strong> {{ d.pagosSimulados.total | currency:'S/ ':'symbol':'1.2-2' }}</p>
+        </div>
+        <p class="pg-nota-simulada" *ngIf="d.facturacionSimulada && !hayPagosSimulados">
+          <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Facturación en modo de prueba (RF33 simulado), sin pagos simulados en este periodo.
+        </p>
+        <p class="pg-interpretacion" *ngIf="interpretacionPagos">
+          <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ interpretacionPagos }}
+        </p>
+      </article>
+    </div>
+
+    <div class="pg-grid-2">
+      <!-- ===================== PRÓXIMOS A VENCER (foto actual) ===================== -->
+      <article class="pg-chart-card pg-bloque">
+        <header>
+          <h4><i class="bi bi-alarm me-2" aria-hidden="true"></i>Productos próximos a vencer</h4>
+          <span class="badge text-bg-warning">Estado actual · al {{ horaExactaActualizacion }}</span>
+        </header>
+
+        <div class="pg-conteos">
+          <div class="pg-conteo pg-conteo-peligro">
+            <strong>{{ d.vencimientos.proximos30Dias }}</strong>
+            <span>Lotes en {{ d.vencimientos.umbral30Dias }} días</span>
+          </div>
+          <div class="pg-conteo pg-conteo-alerta">
+            <strong>{{ d.vencimientos.proximos60Dias }}</strong>
+            <span>Lotes en {{ d.vencimientos.umbral60Dias }} días</span>
+          </div>
+          <div class="pg-conteo pg-conteo-info">
+            <strong>{{ d.vencimientos.proximos90Dias }}</strong>
+            <span>Lotes en {{ d.vencimientos.umbral90Dias }} días</span>
+          </div>
+          <div class="pg-conteo pg-conteo-vencido">
+            <strong>{{ d.vencimientos.vencidosConStock }}</strong>
+            <span>Lotes vencidos con stock</span>
+          </div>
+        </div>
+
+        <div class="table-responsive pg-tabla-wrap" *ngIf="d.vencimientos.urgentes.length > 0">
+          <table class="table table-sm align-middle mb-0">
+            <caption class="visually-hidden">Diez lotes más urgentes por vencimiento</caption>
+            <thead>
+              <tr>
+                <th scope="col">Producto</th>
+                <th scope="col">Lote</th>
+                <th scope="col">Vencimiento</th>
+                <th scope="col">Días restantes</th>
+                <th scope="col" class="text-end">Stock</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let urgente of d.vencimientos.urgentes">
+                <td><a routerLink="/productos" [title]="'Ver ' + urgente.productoNombre + ' en Inventario'">{{ urgente.productoNombre }}</a></td>
+                <td>
+                  <a [routerLink]="['/lotes']" [queryParams]="{ lote: urgente.lote }"
+                     [title]="'Ver lote ' + urgente.lote + ' en Inventario'">{{ urgente.lote }}</a>
+                </td>
+                <td>{{ formatFechaCorta(urgente.fechaVencimiento) }}</td>
+                <td><span class="badge" [ngClass]="claseBadgeDias(urgente)">{{ textoDiasRestantes(urgente) }}</span></td>
+                <td class="text-end">{{ urgente.stock | number }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pg-estado-vacio" *ngIf="d.vencimientos.urgentes.length === 0">
+          <i class="bi bi-check-circle" aria-hidden="true"></i>
+          <p>Sin lotes próximos a vencer con stock.</p>
+        </div>
+        <p class="pg-interpretacion" *ngIf="interpretacionVencimientos">
+          <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ interpretacionVencimientos }}
+        </p>
+      </article>
+
+      <!-- ===================== STOCK BAJO (foto actual) ===================== -->
+      <article class="pg-chart-card pg-bloque">
+        <header>
+          <h4><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>Alertas de stock bajo</h4>
+          <span class="badge text-bg-warning">Estado actual · al {{ horaExactaActualizacion }}</span>
+        </header>
+
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+          <strong class="pg-stock-total">{{ d.stockBajo.totalProductos }}</strong>
+          <span class="text-muted">productos en o por debajo del mínimo</span>
+          <span class="ms-auto d-flex gap-1 no-print">
+            <a routerLink="/alertas" class="btn btn-sm btn-outline-danger">
+              <i class="bi bi-bell me-1" aria-hidden="true"></i>Alertas (RF06)
+            </a>
+            <a routerLink="/compras/reposicion" class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-cart-plus me-1" aria-hidden="true"></i>Reposición sugerida
+            </a>
+          </span>
+        </div>
+
+        <div class="table-responsive pg-tabla-wrap" *ngIf="d.stockBajo.criticos.length > 0">
+          <table class="table table-sm align-middle mb-0">
+            <caption class="visually-hidden">Diez productos más críticos por stock bajo</caption>
+            <thead>
+              <tr>
+                <th scope="col">Producto</th>
+                <th scope="col">Stock / Mínimo</th>
+                <th scope="col" aria-label="Progreso del stock contra el mínimo"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let critico of d.stockBajo.criticos">
+                <td>
+                  <a routerLink="/productos" [queryParams]="{ stock: 'bajo' }"
+                     [title]="'Ver ' + critico.productoNombre + ' en Inventario'">{{ critico.productoNombre }}</a>
+                </td>
+                <td class="text-nowrap">{{ critico.stock | number }} / {{ critico.stockMinimo | number }}</td>
+                <td class="pg-barra-celda">
+                  <div class="progress pg-progress" role="progressbar"
+                       [attr.aria-valuenow]="porcentajeStock(critico)" aria-valuemin="0" aria-valuemax="100"
+                       [attr.aria-label]="'Stock de ' + critico.productoNombre">
+                    <div class="progress-bar bg-danger" [style.width.%]="porcentajeStock(critico)"></div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pg-estado-vacio" *ngIf="d.stockBajo.criticos.length === 0">
+          <i class="bi bi-check-circle" aria-hidden="true"></i>
+          <p>Sin productos en o por debajo del mínimo.</p>
+        </div>
+        <p class="pg-interpretacion" *ngIf="interpretacionStock">
+          <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ interpretacionStock }}
+        </p>
+      </article>
+    </div>
+
+    <!-- ===================== ROTACIÓN (RF15) ===================== -->
+    <article class="pg-chart-card pg-bloque">
+      <header>
+        <h4><i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>Indicadores de rotación</h4>
+        <a routerLink="/reportes/rotacion-permanencia" class="btn btn-sm btn-outline-primary no-print">
+          Ver reporte de Rotación y Permanencia <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </a>
+      </header>
+
+      <div *ngIf="!d.rotacion.disponible" class="alert alert-warning py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-0" role="alert">
+        <span>
+          <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>
+          {{ d.rotacion.motivo || 'Indicadores de rotación no disponibles en este momento.' }}
+        </span>
+        <button type="button" class="btn btn-sm btn-outline-dark no-print" (click)="refrescar()" [disabled]="actualizando">
+          <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reintentar
+        </button>
+      </div>
+
+      <div class="pg-grid-2 pg-rotacion-grid" *ngIf="d.rotacion.disponible">
+        <div>
+          <div class="pg-chart-wrapper" *ngIf="d.rotacion.totalProductos > 0">
+            <canvas baseChart #rotacionChartRef="base-chart" [data]="rotacionChartData"
+                    [options]="rotacionChartOptions" [type]="rotacionChartType"
+                    role="img" aria-label="Gráfico de rotación de productos por nivel"></canvas>
+          </div>
+          <div class="pg-estado-vacio" *ngIf="d.rotacion.totalProductos === 0">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <p>Sin productos para clasificar por rotación.</p>
+          </div>
+          <ul class="pg-detalle-lista">
+            <li>
+              <span><span class="pg-punto" style="background:#16a34a" aria-hidden="true"></span>Alta (productos)</span>
+              <strong>{{ d.rotacion.productosAlta | number }} · {{ d.rotacion.porcentajeProductosAlta.toFixed(1) }}%</strong>
+            </li>
+            <li>
+              <span><span class="pg-punto" style="background:#f59e0b" aria-hidden="true"></span>Media (productos)</span>
+              <strong>{{ d.rotacion.productosMedia | number }} · {{ d.rotacion.porcentajeProductosMedia.toFixed(1) }}%</strong>
+            </li>
+            <li>
+              <span><span class="pg-punto" style="background:#dc2626" aria-hidden="true"></span>Baja (productos)</span>
+              <strong>{{ d.rotacion.productosBaja | number }} · {{ d.rotacion.porcentajeProductosBaja.toFixed(1) }}%</strong>
+            </li>
+            <li>
+              <span>Lotes Alta / Media / Baja</span>
+              <strong>{{ d.rotacion.lotesAlta | number }} · {{ d.rotacion.lotesMedia | number }} · {{ d.rotacion.lotesBaja | number }}</strong>
+            </li>
+          </ul>
+          <p class="pg-interpretacion" *ngIf="interpretacionRotacion">
+            <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ interpretacionRotacion }}
+          </p>
+        </div>
+
+        <div>
+          <h5 class="pg-subtitulo">Mayores días sin ventas</h5>
+          <div class="table-responsive pg-tabla-wrap" *ngIf="d.rotacion.masDiasSinVentas.length > 0">
+            <table class="table table-sm align-middle mb-0">
+              <caption class="visually-hidden">Productos con más días sin ventas</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Producto</th>
+                  <th scope="col">Lote</th>
+                  <th scope="col" class="text-end">Días sin ventas</th>
+                  <th scope="col">Última venta</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of d.rotacion.masDiasSinVentas">
+                  <td><a routerLink="/productos" [title]="'Ver ' + item.productoNombre + ' en Inventario'">{{ item.productoNombre }}</a></td>
+                  <td>
+                    <span *ngIf="item.lote; else sinLote">
+                      <a [routerLink]="['/lotes']" [queryParams]="{ lote: item.lote }">{{ item.lote }}</a>
+                    </span>
+                    <ng-template #sinLote>—</ng-template>
+                  </td>
+                  <td class="text-end">{{ item.diasSinVentas === null ? '—' : (item.diasSinVentas | number) }}</td>
+                  <td>{{ formatFechaHora(item.ultimaVenta) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-muted mb-0" *ngIf="d.rotacion.masDiasSinVentas.length === 0">Sin registros con días sin ventas en el periodo.</p>
+        </div>
+      </div>
+    </article>
+  </ng-container>
+
+  <!-- ===================== ESQUELETOS DE CARGA INICIAL ===================== -->
+  <ng-container *ngIf="cargandoVista">
+    <section class="pg-kpi-grid" aria-label="Cargando indicadores principales" aria-busy="true">
+      <article class="pg-kpi-card" *ngFor="let i of [1,2,3,4,5,6]">
+        <div class="pg-kpi-info w-100">
+          <span class="pg-skeleton-line" style="width:55%"></span>
+          <span class="pg-skeleton-line pg-skeleton-numero"></span>
+          <span class="pg-skeleton-line" style="width:70%"></span>
+        </div>
+      </article>
+    </section>
+
+    <article class="pg-chart-card pg-bloque" aria-busy="true" aria-label="Cargando evolución de ventas">
+      <span class="pg-skeleton-line" style="width:35%"></span>
+      <div class="pg-chart-wrapper pg-skeleton-chart"></div>
+    </article>
+
+    <div class="pg-grid-2" aria-busy="true">
+      <article class="pg-chart-card pg-bloque" aria-label="Cargando top de productos">
+        <span class="pg-skeleton-line" style="width:45%"></span>
+        <div class="pg-chart-wrapper pg-chart-tall pg-skeleton-chart"></div>
+        <span class="pg-skeleton-line" *ngFor="let i of [1,2,3,4]"></span>
+      </article>
+      <article class="pg-chart-card pg-bloque" aria-label="Cargando ventas por medio de pago">
+        <span class="pg-skeleton-line" style="width:45%"></span>
+        <div class="pg-chart-wrapper pg-skeleton-chart"></div>
+        <span class="pg-skeleton-line" *ngFor="let i of [1,2,3,4]"></span>
+      </article>
+      <article class="pg-chart-card pg-bloque" aria-label="Cargando próximos a vencer">
+        <span class="pg-skeleton-line" style="width:40%"></span>
+        <span class="pg-skeleton-line" *ngFor="let i of [1,2,3,4,5]"></span>
+      </article>
+      <article class="pg-chart-card pg-bloque" aria-label="Cargando stock bajo">
+        <span class="pg-skeleton-line" style="width:40%"></span>
+        <span class="pg-skeleton-line" *ngFor="let i of [1,2,3,4,5]"></span>
+      </article>
+    </div>
+
+    <article class="pg-chart-card pg-bloque" aria-busy="true" aria-label="Cargando indicadores de rotación">
+      <span class="pg-skeleton-line" style="width:30%"></span>
+      <div class="pg-chart-wrapper pg-skeleton-chart"></div>
+    </article>
+  </ng-container>
+</div>

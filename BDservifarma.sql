@@ -1440,3 +1440,258 @@ WHERE NOT EXISTS (SELECT 1 FROM series_comprobante WHERE tipo = 'NOTA_CREDITO' A
 INSERT INTO series_comprobante (tipo, serie, ultimo_correlativo, activa)
 SELECT 'NOTA_CREDITO', 'FC01', 0, TRUE
 WHERE NOT EXISTS (SELECT 1 FROM series_comprobante WHERE tipo = 'NOTA_CREDITO' AND serie = 'FC01');
+
+-- ============================================================
+-- RF36: control de stock por ubicación física
+-- Script idempotente para bases creadas previamente.
+-- ============================================================
+
+-- Bandera de cadena de frío en productos.
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'productos'
+            AND COLUMN_NAME = 'requiere_cadena_frio');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE productos ADD COLUMN requiere_cadena_frio BOOLEAN NOT NULL DEFAULT FALSE',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS ubicaciones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    codigo VARCHAR(20) NOT NULL,
+    nombre VARCHAR(100) NOT NULL,
+    tipo ENUM('ALMACEN','VITRINA','ESTANTE','REFRIGERADO') NOT NULL,
+    descripcion VARCHAR(255) NULL,
+    activa BOOLEAN NOT NULL DEFAULT TRUE,
+    es_defecto BOOLEAN NOT NULL DEFAULT FALSE,
+    fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_ubicaciones_codigo UNIQUE (codigo)
+);
+
+CREATE TABLE IF NOT EXISTS lote_ubicaciones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    lote_id INT NOT NULL,
+    ubicacion_id INT NOT NULL,
+    cantidad INT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_lote_ubicaciones_lote_ubicacion UNIQUE (lote_id, ubicacion_id),
+    CONSTRAINT fk_lote_ubicaciones_lote FOREIGN KEY (lote_id) REFERENCES lotes(id) ON DELETE CASCADE,
+    CONSTRAINT fk_lote_ubicaciones_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicaciones(id) ON DELETE RESTRICT,
+    INDEX idx_lote_ubicaciones_lote (lote_id),
+    INDEX idx_lote_ubicaciones_ubicacion (ubicacion_id)
+);
+
+CREATE TABLE IF NOT EXISTS traslados_ubicacion (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    lote_id INT NOT NULL,
+    origen_id INT NOT NULL,
+    destino_id INT NOT NULL,
+    cantidad INT NOT NULL,
+    usuario_id INT NULL,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    motivo VARCHAR(255) NULL,
+    CONSTRAINT fk_traslados_ubicacion_lote FOREIGN KEY (lote_id) REFERENCES lotes(id) ON DELETE CASCADE,
+    CONSTRAINT fk_traslados_ubicacion_origen FOREIGN KEY (origen_id) REFERENCES ubicaciones(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_traslados_ubicacion_destino FOREIGN KEY (destino_id) REFERENCES ubicaciones(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_traslados_ubicacion_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+    INDEX idx_traslados_ubicacion_lote (lote_id),
+    INDEX idx_traslados_ubicacion_fecha (fecha)
+);
+
+CREATE TABLE IF NOT EXISTS detalle_venta_ubicaciones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    detalle_venta_id INT NOT NULL,
+    lote_id INT NOT NULL,
+    ubicacion_id INT NOT NULL,
+    cantidad INT NOT NULL,
+    CONSTRAINT fk_detalle_venta_ubicaciones_detalle FOREIGN KEY (detalle_venta_id) REFERENCES detalle_ventas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_detalle_venta_ubicaciones_lote FOREIGN KEY (lote_id) REFERENCES lotes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_detalle_venta_ubicaciones_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicaciones(id) ON DELETE RESTRICT,
+    INDEX idx_detalle_venta_ubicaciones_detalle (detalle_venta_id),
+    INDEX idx_detalle_venta_ubicaciones_lote (lote_id)
+);
+
+-- Índices idempotentes si la tabla ya existía sin ellos.
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_venta_ubicaciones'
+            AND INDEX_NAME = 'idx_detalle_venta_ubicaciones_detalle');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_detalle_venta_ubicaciones_detalle ON detalle_venta_ubicaciones(detalle_venta_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_venta_ubicaciones'
+            AND INDEX_NAME = 'idx_detalle_venta_ubicaciones_lote');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_detalle_venta_ubicaciones_lote ON detalle_venta_ubicaciones(lote_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Ubicaciones base (una por tipo, con ALMACEN como defecto general).
+INSERT INTO ubicaciones (codigo, nombre, tipo, descripcion, activa, es_defecto)
+SELECT 'ALM-01', 'Almacén principal', 'ALMACEN', 'Almacén general de mercadería', TRUE, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM ubicaciones WHERE codigo = 'ALM-01');
+
+INSERT INTO ubicaciones (codigo, nombre, tipo, descripcion, activa, es_defecto)
+SELECT 'VIT-01', 'Vitrina principal', 'VITRINA', 'Vitrina de atención al público', TRUE, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM ubicaciones WHERE codigo = 'VIT-01');
+
+INSERT INTO ubicaciones (codigo, nombre, tipo, descripcion, activa, es_defecto)
+SELECT 'EST-01', 'Estante principal', 'ESTANTE', 'Estante de reposición rápida', TRUE, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM ubicaciones WHERE codigo = 'EST-01');
+
+INSERT INTO ubicaciones (codigo, nombre, tipo, descripcion, activa, es_defecto)
+SELECT 'REF-01', 'Refrigerado', 'REFRIGERADO', 'Cámara/refrigeradora para cadena de frío', TRUE, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM ubicaciones WHERE codigo = 'REF-01');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'ubicacion_prioridad_ingreso', 'ALMACEN,VITRINA,ESTANTE,REFRIGERADO',
+       'Orden de tipos de ubicación para ingresos de stock (RF36)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'ubicacion_prioridad_ingreso');
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'ubicacion_prioridad_picking', 'VITRINA,ESTANTE,ALMACEN,REFRIGERADO',
+       'Orden de tipos de ubicación para picking FEFO (RF36)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'ubicacion_prioridad_picking');
+
+-- Backfill: lotes con stock previo sin ubicaciones asignadas.
+INSERT INTO lote_ubicaciones (lote_id, ubicacion_id, cantidad)
+SELECT l.id,
+       (SELECT u.id FROM ubicaciones u
+         WHERE u.activa = TRUE
+           AND u.tipo = CASE WHEN p.requiere_cadena_frio THEN 'REFRIGERADO' ELSE 'ALMACEN' END
+         ORDER BY u.es_defecto DESC, u.codigo ASC
+         LIMIT 1),
+       l.cantidad
+FROM lotes l
+JOIN productos p ON p.id = l.producto_id
+WHERE l.cantidad > 0
+  AND NOT EXISTS (SELECT 1 FROM lote_ubicaciones lu WHERE lu.lote_id = l.id)
+  AND EXISTS (SELECT 1 FROM ubicaciones u2
+               WHERE u2.activa = TRUE
+                 AND u2.tipo = CASE WHEN p.requiere_cadena_frio THEN 'REFRIGERADO' ELSE 'ALMACEN' END);
+
+-- ============================================================
+-- RF37: transferencia de stock entre ubicaciones
+-- Script idempotente para bases creadas previamente.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS transferencias_stock (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    codigo VARCHAR(12) NULL,
+    lote_id INT NOT NULL,
+    ubicacion_origen_id INT NOT NULL,
+    ubicacion_destino_id INT NOT NULL,
+    cantidad INT NOT NULL,
+    estado ENUM('SOLICITADA','COMPLETADA','ANULADA') NOT NULL DEFAULT 'SOLICITADA',
+    motivo VARCHAR(255) NOT NULL,
+    motivo_anulacion VARCHAR(255) NULL,
+    usuario_solicita_id INT NOT NULL,
+    fecha_solicitud DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    usuario_resuelve_id INT NULL,
+    fecha_resolucion DATETIME NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_transferencias_stock_codigo UNIQUE (codigo),
+    CONSTRAINT fk_transferencias_stock_lote FOREIGN KEY (lote_id) REFERENCES lotes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_transferencias_stock_origen FOREIGN KEY (ubicacion_origen_id) REFERENCES ubicaciones(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_transferencias_stock_destino FOREIGN KEY (ubicacion_destino_id) REFERENCES ubicaciones(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_transferencias_stock_usuario_solicita FOREIGN KEY (usuario_solicita_id) REFERENCES usuarios(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_transferencias_stock_usuario_resuelve FOREIGN KEY (usuario_resuelve_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+    CONSTRAINT chk_transferencias_stock_cantidad_positiva CHECK (cantidad > 0),
+    INDEX idx_transferencias_stock_estado_fecha (estado, fecha_solicitud),
+    INDEX idx_transferencias_stock_lote (lote_id),
+    INDEX idx_transferencias_stock_usuario_solicita (usuario_solicita_id)
+);
+
+-- Enlace del traslado ejecutado (RF36) con su transferencia (RF37).
+SET @c = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'traslados_ubicacion'
+            AND COLUMN_NAME = 'transferencia_id');
+SET @sql = IF(@c = 0,
+    'ALTER TABLE traslados_ubicacion ADD COLUMN transferencia_id INT NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @f = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'traslados_ubicacion'
+            AND CONSTRAINT_NAME = 'fk_traslados_ubicacion_transferencia');
+SET @sql = IF(@f = 0,
+    'ALTER TABLE traslados_ubicacion ADD CONSTRAINT fk_traslados_ubicacion_transferencia FOREIGN KEY (transferencia_id) REFERENCES transferencias_stock(id) ON DELETE SET NULL',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'traslados_ubicacion'
+            AND INDEX_NAME = 'idx_traslados_ubicacion_transferencia');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_traslados_ubicacion_transferencia ON traslados_ubicacion(transferencia_id)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+INSERT INTO parametros_sistema (clave, valor, descripcion)
+SELECT 'transferencia_alerta_horas', '4',
+       'Horas para escalar a severidad ALTA una transferencia de stock pendiente (RF37)'
+WHERE NOT EXISTS (SELECT 1 FROM parametros_sistema WHERE clave = 'transferencia_alerta_horas');
+
+-- ============================================================
+-- RF38: panel de indicadores gerenciales
+-- Indices idempotentes para las consultas agregadas del panel.
+-- No se eliminan indices existentes (algunos los usan las
+-- claves foraneas); ventas(fecha, estado, total) y los indices
+-- simples de venta_id/lote_id ya existen mas arriba.
+-- ============================================================
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ventas'
+            AND INDEX_NAME = 'idx_rf38_detalle_venta_costo');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_detalle_venta_costo ON detalle_ventas(venta_id, lote_id, cantidad, precio_compra_unitario, precio_unitario_venta)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'detalle_ventas'
+            AND INDEX_NAME = 'idx_rf38_detalle_lote_costo');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_detalle_lote_costo ON detalle_ventas(lote_id, venta_id, cantidad, precio_compra_unitario)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos'
+            AND INDEX_NAME = 'idx_rf38_venta_pagos_resumen');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_venta_pagos_resumen ON venta_pagos(venta_id, estado, es_simulado, medio_pago, monto)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'venta_pagos'
+            AND INDEX_NAME = 'idx_rf38_venta_pagos_simulados');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_venta_pagos_simulados ON venta_pagos(es_simulado, estado, fecha_creacion, medio_pago, monto)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'devoluciones'
+            AND INDEX_NAME = 'idx_rf38_devoluciones_periodo');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_devoluciones_periodo ON devoluciones(fecha, estado, monto_devuelto)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'movimientos_stock'
+            AND INDEX_NAME = 'idx_rf38_movimientos_merma');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_movimientos_merma ON movimientos_stock(tipo_movimiento, fecha, costo_unitario, cantidad)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @i = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lotes'
+            AND INDEX_NAME = 'idx_rf38_lotes_vencimiento_stock');
+SET @sql = IF(@i = 0,
+    'CREATE INDEX idx_rf38_lotes_vencimiento_stock ON lotes(fecha_vencimiento, cantidad, estado)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

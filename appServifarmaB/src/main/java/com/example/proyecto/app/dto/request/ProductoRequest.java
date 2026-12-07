@@ -34,6 +34,10 @@ public class ProductoRequest {
     @Builder.Default
     private Boolean esGenerico = false;
 
+    /** RF36: si es true, solo puede almacenarse en ubicaciones REFRIGERADO. */
+    @Builder.Default
+    private Boolean requiereCadenaFrio = false;
+
     // ✅ Agregado: precio de compra actual
     @NotNull(message = "El precio de compra actual es obligatorio")
     @Positive(message = "El precio de compra debe ser mayor a cero")

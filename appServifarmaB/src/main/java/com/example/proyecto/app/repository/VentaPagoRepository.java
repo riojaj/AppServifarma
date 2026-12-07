@@ -59,6 +59,19 @@ public interface VentaPagoRepository extends JpaRepository<VentaPago, Integer> {
                                      @Param("fin") LocalDateTime fin,
                                      @Param("estadoPago") VentaPago.EstadoPago estadoPago);
 
+    @Query(value = "SELECT vp.medio_pago AS medioPago, COALESCE(SUM(vp.monto), 0) AS total, " +
+            "COUNT(vp.id) AS transacciones " +
+            "FROM venta_pagos vp JOIN ventas v ON v.id = vp.venta_id " +
+            "WHERE vp.estado = 'CONFIRMADO' AND vp.es_simulado = 0 AND v.estado = 'completada' " +
+            "AND v.fecha >= :inicio AND v.fecha < :fin " +
+            "AND (:categoriaId IS NULL OR EXISTS (SELECT 1 FROM detalle_ventas dv " +
+            "JOIN lotes l ON l.id = dv.lote_id JOIN productos p ON p.id = l.producto_id " +
+            "WHERE dv.venta_id = v.id AND p.categoria_id = :categoriaId)) " +
+            "GROUP BY vp.medio_pago ORDER BY total DESC", nativeQuery = true)
+    List<com.example.proyecto.app.dto.projection.DistribucionPagoProjection> distribucionRealGerencial(
+            @Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin,
+            @Param("categoriaId") Integer categoriaId);
+
     @Query("SELECT p.medioPago, COALESCE(SUM(p.monto), 0), COUNT(p.id) FROM VentaPago p " +
            "WHERE p.fechaCreacion BETWEEN :inicio AND :fin " +
            "AND p.esSimulado = true AND p.estado = :estadoPago " +

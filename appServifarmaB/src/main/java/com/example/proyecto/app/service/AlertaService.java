@@ -26,6 +26,18 @@ public interface AlertaService {
      */
     void detectarAlertasComprobantes();
 
+    /**
+     * Detecta lotes cuyo stock total no coincide con la suma de sus saldos por
+     * ubicación (RF36).
+     */
+    void detectarAlertasIntegridadUbicacion();
+
+    /**
+     * Detecta transferencias de stock pendientes de resolver (RF37): crea una
+     * alerta por solicitud y la escala a ALTA si supera el plazo configurado.
+     */
+    void detectarAlertasTransferenciasPendientes();
+
     AlertasPaginaResponse listar(String severidad, String estado, String tipo, String busqueda,
                                  int pagina, int tamano);
 

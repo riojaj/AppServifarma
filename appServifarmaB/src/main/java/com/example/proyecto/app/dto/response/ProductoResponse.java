@@ -21,6 +21,7 @@ public class ProductoResponse {
     private String principioActivo;
     private String imagen;
     private Boolean esGenerico;
+    private Boolean requiereCadenaFrio;
     private BigDecimal precioVentaActual;
     private Integer stockMinimo;
     private Producto.AfectacionIgv afectacionIgv;

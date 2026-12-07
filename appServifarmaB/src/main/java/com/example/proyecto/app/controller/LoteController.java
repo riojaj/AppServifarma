@@ -164,7 +164,8 @@ public class LoteController {
                 delta,
                 request.getUsuarioId(),
                 request.getTipoMovimiento().name(),
-                request.getObservacion()
+                request.getObservacion(),
+                request.getUbicacionId()
         );
 
         String mensaje = request.getTipoMovimiento() == MovimientoStock.TipoMovimiento.merma

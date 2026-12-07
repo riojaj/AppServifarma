@@ -53,5 +53,7 @@ public interface ProductoMapper {
     @Mapping(target = "lotes", ignore = true)
     @Mapping(target = "afectacionIgv",
             nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "requiereCadenaFrio",
+            nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Producto entity, ProductoRequest request);
 }

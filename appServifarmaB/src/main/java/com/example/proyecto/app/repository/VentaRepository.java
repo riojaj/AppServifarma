@@ -209,6 +209,18 @@ public interface VentaRepository extends JpaRepository<Venta, Integer> {
     List<DistribucionPagoProjection> findDistribucionMediosPagoAnalisis(@Param("inicio") LocalDateTime inicio,
                                                                         @Param("fin") LocalDateTime fin);
 
+    @Query(value = "SELECT COALESCE(SUM(v.total), 0) AS total, COUNT(v.id) AS transacciones " +
+            "FROM ventas v WHERE v.fecha >= :inicio AND v.fecha < :fin AND v.estado = 'completada'", nativeQuery = true)
+    ResumenVentaProjection findResumenSemio(@Param("inicio") LocalDateTime inicio,
+                                            @Param("fin") LocalDateTime fin);
+
+    @Query(value = "SELECT DATE(v.fecha) AS periodo, COALESCE(SUM(v.total), 0) AS total, " +
+            "COUNT(v.id) AS transacciones " +
+            "FROM ventas v WHERE v.fecha >= :inicio AND v.fecha < :fin AND v.estado = 'completada' " +
+            "GROUP BY DATE(v.fecha) ORDER BY periodo", nativeQuery = true)
+    List<com.example.proyecto.app.dto.projection.SerieDiariaProjection> findSerieDiariaGerencial(
+            @Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);
+
     @Query(value = "SELECT COALESCE(u.nombre_completo, u.usuario) AS etiqueta, " +
             "COALESCE(SUM(v.total), 0) AS total, COUNT(v.id) AS transacciones, 0 AS orden " +
             "FROM ventas v JOIN usuarios u ON u.id = v.usuario_id " +

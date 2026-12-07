@@ -3,10 +3,12 @@ package com.example.proyecto.app.service.impl;
 import com.example.proyecto.app.dto.response.AlertaResponse;
 import com.example.proyecto.app.dto.response.AlertasPaginaResponse;
 import com.example.proyecto.app.dto.response.AlertasResumenResponse;
+import com.example.proyecto.app.dto.response.IntegridadUbicacionResponse;
 import com.example.proyecto.app.entity.Alerta;
 import com.example.proyecto.app.entity.AuditoriaEvento;
 import com.example.proyecto.app.entity.Caja;
 import com.example.proyecto.app.entity.SugerenciaReposicion;
+import com.example.proyecto.app.entity.TransferenciaStock;
 import com.example.proyecto.app.entity.Usuario;
 import com.example.proyecto.app.exception.BusinessException;
 import com.example.proyecto.app.exception.PermisoDenegadoException;
@@ -16,9 +18,11 @@ import com.example.proyecto.app.repository.CajaRepository;
 import com.example.proyecto.app.repository.LoteRepository;
 import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.SugerenciaReposicionRepository;
+import com.example.proyecto.app.repository.TransferenciaStockRepository;
 import com.example.proyecto.app.service.AlertaService;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.ParametroSistemaService;
+import com.example.proyecto.app.service.UbicacionService;
 import com.example.proyecto.app.util.SecurityUtils;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -59,19 +63,23 @@ public class AlertaServiceImpl implements AlertaService {
     private static final String CLAVE_DIAS_ALTA = "alerta_vencimiento_dias_alta";
     private static final String CLAVE_DUPLICADO_HORAS = "alerta_duplicado_horas";
     private static final String CLAVE_CAJA_HORAS = "alerta_caja_horas_abierta";
+    private static final String CLAVE_TRANSFERENCIA_HORAS = "transferencia_alerta_horas";
 
     private static final int DEFECTO_DIAS_BAJA = 90;
     private static final int DEFECTO_DIAS_MEDIA = 60;
     private static final int DEFECTO_DIAS_ALTA = 30;
     private static final int DEFECTO_DUPLICADO_HORAS = 24;
     private static final int DEFECTO_CAJA_HORAS = 24;
+    private static final int DEFECTO_TRANSFERENCIA_HORAS = 4;
 
     private static final List<Alerta.EstadoAlerta> ESTADOS_ACTIVOS =
             List.of(Alerta.EstadoAlerta.nueva, Alerta.EstadoAlerta.leida);
 
     private static final Set<Alerta.TipoAlerta> TIPOS_SOLO_ADMIN = Set.of(
             Alerta.TipoAlerta.SUGERENCIA_REPOSICION,
-            Alerta.TipoAlerta.CAJA_ABIERTA_MAS_DE_24H);
+            Alerta.TipoAlerta.CAJA_ABIERTA_MAS_DE_24H,
+            Alerta.TipoAlerta.INCONSISTENCIA_UBICACION,
+            Alerta.TipoAlerta.TRANSFERENCIA_PENDIENTE);
 
     private static final Set<Alerta.TipoAlerta> TIPOS_OPERATIVOS = Set.of(
             Alerta.TipoAlerta.STOCK_BAJO,
@@ -92,6 +100,8 @@ public class AlertaServiceImpl implements AlertaService {
     private final ParametroSistemaService parametroSistemaService;
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final SecurityUtils securityUtils;
+    private final UbicacionService ubicacionService;
+    private final TransferenciaStockRepository transferenciaStockRepository;
 
     // ============================================================
     // DETECCIÓN AUTOMÁTICA
@@ -286,6 +296,116 @@ public class AlertaServiceImpl implements AlertaService {
     @Override
     public void detectarAlertasComprobantes() {
         comprobanteAlertaService.evaluarPendientesAntiguos();
+    }
+
+    @Override
+    @Transactional
+    public void detectarAlertasIntegridadUbicacion() {
+        LocalDateTime ahora = LocalDateTime.now(ZONA);
+        int horasDuplicado = Math.max(0, parametroInt(CLAVE_DUPLICADO_HORAS, DEFECTO_DUPLICADO_HORAS));
+        LocalDateTime corte = ahora.minusHours(horasDuplicado);
+
+        int creadas = 0;
+        for (IntegridadUbicacionResponse item : ubicacionService.detectarInconsistencias()) {
+            if (alertaRepository.existsByTipoAndReferenciaAndFechaCreacionAfter(
+                    Alerta.TipoAlerta.INCONSISTENCIA_UBICACION, item.getLoteId(), corte)) {
+                continue;
+            }
+            String clave = clave(Alerta.TipoAlerta.INCONSISTENCIA_UBICACION, item.getLoteId(), null);
+            if (alertaRepository.existsByClaveActiva(clave)) {
+                continue;
+            }
+            String titulo = "Inconsistencia de ubicación: " + item.getProductoNombre();
+            String mensaje = "El lote " + item.getLoteNumero() + " del producto "
+                    + item.getProductoNombre() + " tiene stock total " + item.getStockTotal()
+                    + " pero la suma de sus ubicaciones es " + item.getSumaUbicaciones()
+                    + " (diferencia " + item.getDiferencia() + ").";
+            if (crear(Alerta.TipoAlerta.INCONSISTENCIA_UBICACION, Alerta.Severidad.ALTA,
+                    titulo, mensaje, item.getLoteId(), null, clave, ahora)) {
+                creadas++;
+            }
+        }
+        if (creadas > 0) {
+            log.info("Detección de integridad de ubicaciones: {} alerta(s) creada(s)", creadas);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void detectarAlertasTransferenciasPendientes() {
+        LocalDateTime ahora = LocalDateTime.now(ZONA);
+        int horasLimite = Math.max(0, parametroInt(
+                CLAVE_TRANSFERENCIA_HORAS, DEFECTO_TRANSFERENCIA_HORAS));
+        LocalDateTime limite = ahora.minusHours(horasLimite);
+
+        List<TransferenciaStock> pendientes = transferenciaStockRepository
+                .findByEstadoOrderByFechaSolicitudAsc(TransferenciaStock.EstadoTransferencia.SOLICITADA);
+        Set<Integer> vigentes = new HashSet<>();
+        int creadas = 0;
+        int actualizadas = 0;
+
+        for (TransferenciaStock transferencia : pendientes) {
+            vigentes.add(transferencia.getId());
+            boolean superaPlazo = transferencia.getFechaSolicitud() != null
+                    && transferencia.getFechaSolicitud().isBefore(limite);
+            Alerta.Severidad severidad = superaPlazo
+                    ? Alerta.Severidad.ALTA : Alerta.Severidad.MEDIA;
+            String clave = clave(Alerta.TipoAlerta.TRANSFERENCIA_PENDIENTE,
+                    transferencia.getId(), null);
+
+            var activa = alertaRepository.findByClaveActiva(clave);
+            if (activa.isPresent()) {
+                Alerta alerta = activa.get();
+                if (superaPlazo && alerta.getSeveridad() != Alerta.Severidad.ALTA) {
+                    alerta.setSeveridad(Alerta.Severidad.ALTA);
+                    alerta.setMensaje(truncar(mensajeTransferenciaPendiente(
+                            transferencia, ahora, horasLimite), 500));
+                    alertaRepository.save(alerta);
+                    actualizadas++;
+                }
+                continue;
+            }
+
+            String titulo = "Transferencia pendiente: " + transferencia.getCodigo();
+            String mensaje = mensajeTransferenciaPendiente(transferencia, ahora, horasLimite);
+            if (crear(Alerta.TipoAlerta.TRANSFERENCIA_PENDIENTE, severidad, titulo, mensaje,
+                    transferencia.getId(), null, clave, ahora)) {
+                creadas++;
+            }
+        }
+
+        int resueltas = 0;
+        for (Alerta alerta : alertaRepository.findByTipoAndEstadoIn(
+                Alerta.TipoAlerta.TRANSFERENCIA_PENDIENTE, ESTADOS_ACTIVOS)) {
+            if (vigentes.contains(alerta.getReferencia())) {
+                continue;
+            }
+            alerta.setEstado(Alerta.EstadoAlerta.resuelta);
+            alerta.setFechaResolucion(ahora);
+            alerta.setResueltoPor(RESUELTO_POR_SISTEMA);
+            alerta.setClaveActiva(null);
+            alertaRepository.save(alerta);
+            resueltas++;
+        }
+
+        if (creadas > 0 || actualizadas > 0 || resueltas > 0) {
+            log.info("Detección de transferencias pendientes (RF37): {} creada(s), "
+                    + "{} actualizada(s), {} resuelta(s)", creadas, actualizadas, resueltas);
+        }
+    }
+
+    private String mensajeTransferenciaPendiente(TransferenciaStock transferencia,
+                                                 LocalDateTime ahora, int horasLimite) {
+        long horas = transferencia.getFechaSolicitud() == null ? 0
+                : Math.max(0, ChronoUnit.HOURS.between(transferencia.getFechaSolicitud(), ahora));
+        return "La transferencia " + transferencia.getCodigo()
+                + " del lote " + transferencia.getLote().getLote()
+                + " (" + transferencia.getLote().getProducto().getNombre() + ")"
+                + " de " + transferencia.getUbicacionOrigen().getCodigo()
+                + " a " + transferencia.getUbicacionDestino().getCodigo()
+                + " por " + transferencia.getCantidad() + " unidad(es) lleva " + horas
+                + " hora(s) sin resolverse (límite configurado: " + horasLimite + " horas)."
+                + " Motivo: " + transferencia.getMotivo();
     }
 
     // ============================================================

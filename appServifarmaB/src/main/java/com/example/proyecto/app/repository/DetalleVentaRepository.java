@@ -4,7 +4,9 @@ import com.example.proyecto.app.dto.projection.CategoriaTopProjection;
 import com.example.proyecto.app.dto.projection.ItemRotacionProjection;
 import com.example.proyecto.app.dto.projection.ProductoMargenProjection;
 import com.example.proyecto.app.dto.projection.ProductoTopProjection;
+import com.example.proyecto.app.dto.projection.ResumenDetalleCategoriaProjection;
 import com.example.proyecto.app.dto.projection.ResumenRotacionProjection;
+import com.example.proyecto.app.dto.projection.SerieDiariaProjection;
 import com.example.proyecto.app.dto.projection.ValorPeriodoProjection;
 import com.example.proyecto.app.entity.DetalleVenta;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -267,6 +269,60 @@ public interface DetalleVentaRepository extends JpaRepository<DetalleVenta, Inte
     List<ProductoTopProjection> findTopProductosAnalisis(@Param("inicio") LocalDateTime inicio,
                                                          @Param("fin") LocalDateTime fin,
                                                          @Param("limite") int limite);
+
+    @Query("SELECT COALESCE(SUM(d.cantidad * d.precioCompraUnitario), 0) FROM DetalleVenta d " +
+           "JOIN d.venta v JOIN d.lote l JOIN l.producto p " +
+           "WHERE v.fecha >= :inicio AND v.fecha < :fin AND v.estado = 'completada' " +
+           "AND (:categoriaId IS NULL OR p.categoria.id = :categoriaId)")
+    BigDecimal sumCostoCompraSemio(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin,
+                                   @Param("categoriaId") Integer categoriaId);
+
+    @Query(value = "SELECT COALESCE(SUM(dv.cantidad * dv.precio_unitario_venta), 0) AS ingresos, " +
+            "COALESCE(SUM(dv.cantidad * dv.precio_compra_unitario), 0) AS costo, " +
+            "COUNT(DISTINCT dv.venta_id) AS transacciones " +
+            "FROM detalle_ventas dv " +
+            "JOIN ventas v ON v.id = dv.venta_id " +
+            "JOIN lotes l ON l.id = dv.lote_id " +
+            "JOIN productos p ON p.id = l.producto_id " +
+            "WHERE v.fecha >= :inicio AND v.fecha < :fin AND v.estado = 'completada' " +
+            "AND p.categoria_id = :categoriaId", nativeQuery = true)
+    ResumenDetalleCategoriaProjection findResumenCategoria(@Param("inicio") LocalDateTime inicio,
+                                                           @Param("fin") LocalDateTime fin,
+                                                           @Param("categoriaId") Integer categoriaId);
+
+    @Query(value = "SELECT DATE(v.fecha) AS periodo, " +
+            "COALESCE(SUM(dv.cantidad * dv.precio_unitario_venta), 0) AS total, " +
+            "COUNT(DISTINCT v.id) AS transacciones " +
+            "FROM detalle_ventas dv " +
+            "JOIN ventas v ON v.id = dv.venta_id " +
+            "JOIN lotes l ON l.id = dv.lote_id " +
+            "JOIN productos p ON p.id = l.producto_id " +
+            "WHERE v.fecha >= :inicio AND v.fecha < :fin AND v.estado = 'completada' " +
+            "AND p.categoria_id = :categoriaId " +
+            "GROUP BY DATE(v.fecha) ORDER BY periodo", nativeQuery = true)
+    List<SerieDiariaProjection> findSerieDiariaCategoria(@Param("inicio") LocalDateTime inicio,
+                                                         @Param("fin") LocalDateTime fin,
+                                                         @Param("categoriaId") Integer categoriaId);
+
+    @Query(value =
+            "SELECT p.id AS productoId, p.nombre AS productoNombre, c.nombre AS categoriaNombre, " +
+            "SUM(dv.cantidad * dv.precio_unitario_venta) AS ingresos, " +
+            "SUM(dv.cantidad * dv.precio_compra_unitario) AS costos, " +
+            "SUM(dv.cantidad * dv.precio_unitario_venta) - SUM(dv.cantidad * dv.precio_compra_unitario) AS margen, " +
+            "COALESCE(SUM(dv.cantidad), 0) AS unidadesVendidas " +
+            "FROM detalle_ventas dv " +
+            "JOIN ventas v ON v.id = dv.venta_id " +
+            "JOIN lotes l ON l.id = dv.lote_id " +
+            "JOIN productos p ON p.id = l.producto_id " +
+            "LEFT JOIN categorias c ON c.id = p.categoria_id " +
+            "WHERE v.fecha >= :inicio AND v.fecha < :fin AND v.estado = 'completada' " +
+            "AND (:categoriaId IS NULL OR p.categoria_id = :categoriaId) " +
+            "GROUP BY p.id, p.nombre, c.nombre " +
+            "ORDER BY unidadesVendidas DESC, margen DESC LIMIT :limite", nativeQuery = true)
+    List<ProductoMargenProjection> findTopProductosGerencial(@Param("inicio") LocalDateTime inicio,
+                                                             @Param("fin") LocalDateTime fin,
+                                                             @Param("categoriaId") Integer categoriaId,
+                                                             @Param("limite") int limite);
 
     @Query(value = "SELECT COALESCE(c.nombre, 'Sin categoría') AS categoriaNombre, " +
             "COALESCE(SUM(dv.cantidad * dv.precio_unitario_venta), 0) AS totalFacturado, " +

@@ -68,6 +68,8 @@ export interface RecepcionLineaRequest {
   lote?: string | null;
   fechaVencimiento?: string | null;
   precioVenta?: number | null;
+  ubicacionId?: number | null;
+  distribucion?: { ubicacionId: number; cantidad: number }[];
 }
 
 export interface RecepcionRequest {

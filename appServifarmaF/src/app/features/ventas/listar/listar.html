@@ -403,7 +403,28 @@
               </thead>
               <tbody>
                 <tr *ngFor="let item of carrito; let i = index">
-                  <td>{{ item.nombre }}</td>
+                  <td>
+                    {{ item.nombre }}
+                    <div class="plan-sugerido" *ngIf="cargandoPlanDe(item)">
+                      <span class="spinner-border spinner-border-sm me-1"></span>Consultando ubicaciones...
+                    </div>
+                    <div class="plan-sugerido" *ngIf="!cargandoPlanDe(item) && planSugeridoDe(item) as plan">
+                      <ng-container *ngIf="plan.suficiente; else sinStockPlan">
+                        <ng-container *ngIf="plan.lineas?.length; else sinDetallePlan">
+                          <i class="bi bi-geo-alt me-1"></i>Sugerido:
+                          <span *ngFor="let l of plan.lineas; let li = index">{{ textoPlanLinea(l) }}<span *ngIf="li < plan.lineas.length - 1"> · </span></span>
+                        </ng-container>
+                        <ng-template #sinDetallePlan>
+                          <i class="bi bi-geo-alt me-1"></i>Sin detalle de ubicación disponible para este producto.
+                        </ng-template>
+                      </ng-container>
+                      <ng-template #sinStockPlan>
+                        <span class="text-warning">
+                          <i class="bi bi-exclamation-triangle me-1"></i>Stock insuficiente en ubicaciones (disponible: {{ plan.cantidadDisponible }})
+                        </span>
+                      </ng-template>
+                    </div>
+                  </td>
                   <td>{{ item.cantidad }}</td>
                   <td>S/ {{ item.precio | number:'1.2-2' }}</td>
                   <td>S/ {{ (item.cantidad * item.precio) | number:'1.2-2' }}</td>
@@ -544,6 +565,22 @@
 
         <!-- Contenido normal cuando ya están cargados -->
         <div *ngIf="!cargandoDetalles">
+          <div class="plan-final" *ngIf="ventaRecienCreada?.planUbicaciones?.length">
+            <h6 class="plan-final-titulo">
+              <i class="bi bi-geo-alt me-1"></i>Plan de picking final
+            </h6>
+            <ul class="plan-final-lista">
+              <li *ngFor="let l of ventaRecienCreada?.planUbicaciones || []">
+                <strong>{{ l.productoNombre }}</strong> — Tomar {{ l.cantidad }} de {{ l.ubicacionCodigo }}
+                ({{ l.ubicacionNombre }}), lote {{ l.loteNumero }}, vence {{ vencimientoMesAnio(l.fechaVencimiento) }}
+              </li>
+            </ul>
+            <div class="alert alert-warning py-2 small mb-2" *ngIf="planDifiereDelSugerido(ventaRecienCreada)">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+              El plan final difiere de la sugerencia previa. Revisa las ubicaciones indicadas.
+            </div>
+          </div>
+
           <div class="d-grid gap-3">
             <button class="btn btn-primary btn-lg rounded-pill" (click)="exportarPDF()" [disabled]="generandoPDF">
               <span *ngIf="generandoPDF" class="spinner-border spinner-border-sm me-2"></span>
@@ -647,6 +684,18 @@
                 </ng-template>
               </tbody>
             </table>
+          </div>
+
+          <div class="plan-final plan-final-interno mt-3" *ngIf="venta.planUbicaciones?.length">
+            <h6 class="plan-final-titulo">
+              <i class="bi bi-geo-alt me-1"></i>Plan de picking (interno)
+            </h6>
+            <ul class="plan-final-lista">
+              <li *ngFor="let l of venta.planUbicaciones || []">
+                <strong>{{ l.productoNombre }}</strong> — Tomar {{ l.cantidad }} de {{ l.ubicacionCodigo }}
+                ({{ l.ubicacionNombre }}), lote {{ l.loteNumero }}, vence {{ vencimientoMesAnio(l.fechaVencimiento) }}
+              </li>
+            </ul>
           </div>
         </div>
 

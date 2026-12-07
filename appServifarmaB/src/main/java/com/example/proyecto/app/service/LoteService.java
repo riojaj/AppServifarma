@@ -140,4 +140,12 @@ public interface LoteService {
      * @throws BusinessException Si la cantidad es inválida o el ajuste resulta en stock negativo
      */
     void ajustarStock(Integer loteId, Integer cantidad, Integer usuarioId, String tipoMovimiento, String observacion);
+
+    /**
+     * Variante RF36 que permite indicar la ubicación afectada. Si es null se
+     * aplica la ubicación por defecto (aumentos) o el orden de prioridad
+     * (reducciones).
+     */
+    void ajustarStock(Integer loteId, Integer cantidad, Integer usuarioId, String tipoMovimiento,
+                      String observacion, Integer ubicacionId);
 }

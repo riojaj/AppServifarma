@@ -31,4 +31,10 @@ public class AjusteStockRequest {
     @NotBlank(message = "La observación es obligatoria para auditar el ajuste")
     @Size(max = 255, message = "La observación no puede exceder los 255 caracteres")
     private String observacion;
+
+    /**
+     * RF36: ubicación afectada. Opcional; si se omite, los aumentos van a la
+     * ubicación por defecto y las reducciones se toman según prioridad.
+     */
+    private Integer ubicacionId;
 }

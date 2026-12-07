@@ -5,6 +5,7 @@ export interface Producto {
   principioActivo?: string;
   imagen?: string;
   esGenerico: boolean;
+  requiereCadenaFrio?: boolean;
   precioVentaActual: number;
   stockMinimo: number;
   // Relaciones

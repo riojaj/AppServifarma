@@ -1,0 +1,369 @@
+<div class="ubi-container">
+
+  <header class="ubi-cabecera">
+    <div class="ubi-cabecera-texto">
+      <span class="ubi-eyebrow">RF36 · Control de stock por ubicación</span>
+      <h2 class="ubi-titulo">
+        <i class="bi bi-geo-alt me-2"></i>Gestión de ubicaciones
+      </h2>
+      <p class="ubi-subtitulo">
+        Administra vitrinas, estantes, almacén y refrigerado. Revisa dónde está cada lote y verifica la integridad del stock.
+      </p>
+    </div>
+    <div class="ubi-tabs" *ngIf="isAdmin">
+      <button type="button" class="ubi-tab" [class.activo]="vista === 'ubicaciones'" (click)="cambiarVista('ubicaciones')">
+        <i class="bi bi-grid me-1"></i>Ubicaciones
+      </button>
+      <button type="button" class="ubi-tab" [class.activo]="vista === 'integridad'" (click)="cambiarVista('integridad')">
+        <i class="bi bi-shield-check me-1"></i>Verificación de stock
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================================================ -->
+  <!-- LISTADO DE UBICACIONES -->
+  <!-- ============================================================ -->
+  <section class="ubi-card" *ngIf="vista === 'ubicaciones'">
+    <div class="ubi-toolbar">
+      <div class="ubi-buscador">
+        <i class="bi bi-search"></i>
+        <input type="text" placeholder="Buscar por código, nombre o descripción..."
+          [(ngModel)]="filtroTexto" (input)="cambiarFiltros()">
+        <button type="button" class="ubi-limpiar" title="Limpiar búsqueda" (click)="limpiarFiltros()">
+          <i class="bi bi-x-circle"></i>
+        </button>
+      </div>
+      <select class="form-select ubi-select" [(ngModel)]="filtroTipo" (change)="cambiarFiltros()">
+        <option value="">Todos los tipos</option>
+        <option *ngFor="let t of tipos" [value]="t">{{ tipoLabel(t) }}</option>
+      </select>
+      <select class="form-select ubi-select" [(ngModel)]="filtroEstado" (change)="cambiarFiltros()">
+        <option value="">Todos los estados</option>
+        <option value="activa">Activas</option>
+        <option value="inactiva">Inactivas</option>
+      </select>
+      <button type="button" class="btn ubi-btn-ghost" title="Actualizar" (click)="cargarUbicaciones()" [disabled]="cargando">
+        <i class="bi bi-arrow-clockwise" [class.spin]="cargando"></i>
+      </button>
+      <button type="button" class="btn ubi-btn-primary" *ngIf="isAdmin" (click)="abrirModalNueva()">
+        <i class="bi bi-plus-lg me-1"></i>Nueva ubicación
+      </button>
+    </div>
+
+    <div class="ubi-progreso" *ngIf="cargandoContenido">
+      <span class="spinner-border spinner-border-sm me-2"></span>
+      Calculando contenido por ubicación... {{ progresoContenido }}/{{ totalLotesContenido }} lotes
+    </div>
+
+    <div class="table-responsive">
+      <table class="table ubi-tabla align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Nombre</th>
+            <th>Tipo</th>
+            <th>Estado</th>
+            <th class="text-center">Lotes</th>
+            <th class="text-center">Unidades</th>
+            <th class="text-center" style="width: 170px;">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngIf="cargando">
+            <tr *ngFor="let fila of esqueletoFilas">
+              <td><span class="ubi-skeleton" style="width: 70%;"></span></td>
+              <td><span class="ubi-skeleton" style="width: 85%;"></span></td>
+              <td><span class="ubi-skeleton" style="width: 60%;"></span></td>
+              <td><span class="ubi-skeleton" style="width: 50%;"></span></td>
+              <td><span class="ubi-skeleton" style="width: 35%;"></span></td>
+              <td><span class="ubi-skeleton" style="width: 45%;"></span></td>
+              <td><span class="ubi-skeleton" style="width: 70%;"></span></td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!cargando && ubicacionesFiltradas.length === 0">
+            <td colspan="7">
+              <div class="ubi-vacio">
+                <i class="bi bi-inbox"></i>
+                <p>No hay ubicaciones que coincidan con los filtros.</p>
+                <button *ngIf="isAdmin" class="btn ubi-btn-primary btn-sm" (click)="abrirModalNueva()">
+                  <i class="bi bi-plus-lg me-1"></i>Crear la primera
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngFor="let u of ubicacionesPagina">
+            <td>
+              <span class="ubi-codigo">{{ u.codigo }}</span>
+              <span class="ubi-defecto" *ngIf="u.esDefecto" title="Ubicación por defecto de su tipo">
+                <i class="bi bi-star-fill"></i> Por defecto
+              </span>
+            </td>
+            <td>
+              <div class="ubi-nombre">{{ u.nombre }}</div>
+              <div class="ubi-descripcion" *ngIf="u.descripcion">{{ u.descripcion }}</div>
+            </td>
+            <td>
+              <span class="ubi-badge" [ngClass]="tipoBadge(u.tipo)">
+                <i class="bi" [ngClass]="tipoIcono(u.tipo)"></i>
+                {{ tipoLabel(u.tipo) }}
+              </span>
+            </td>
+            <td>
+              <span class="ubi-estado" [class.inactiva]="!u.activa">
+                <i class="bi" [ngClass]="u.activa ? 'bi-check-circle-fill' : 'bi-slash-circle'"></i>
+                {{ u.activa ? 'Activa' : 'Inactiva' }}
+              </span>
+            </td>
+            <td class="text-center">
+              <span class="fw-semibold">{{ lotesDe(u) === null ? '—' : lotesDe(u) }}</span>
+            </td>
+            <td class="text-center">
+              <span class="ubi-unidades">{{ unidadesDe(u) }}</span>
+            </td>
+            <td>
+              <div class="d-flex justify-content-center gap-1">
+                <button type="button" class="btn ubi-btn-icon" title="Ver contenido" (click)="verContenido(u)">
+                  <i class="bi bi-box-arrow-in-right"></i>
+                </button>
+                <button *ngIf="isAdmin" type="button" class="btn ubi-btn-icon" title="Editar" (click)="abrirModalEditar(u)">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button *ngIf="isAdmin && u.activa" type="button" class="btn ubi-btn-icon danger" title="Desactivar"
+                  (click)="desactivar(u)">
+                  <i class="bi bi-slash-circle"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ubi-pie" *ngIf="!cargando && ubicacionesFiltradas.length > 0">
+      <span class="ubi-pie-info">
+        Mostrando {{ (paginaActual - 1) * itemsPorPagina + 1 }}–{{ Math.min(paginaActual * itemsPorPagina, ubicacionesFiltradas.length) }}
+        de {{ ubicacionesFiltradas.length }} ubicaciones
+        <span class="ubi-pie-nota">· paginación en el navegador (la API entrega el listado completo)</span>
+      </span>
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn ubi-btn-ghost btn-sm" [disabled]="paginaActual === 1" (click)="anteriorPagina()">
+          <i class="bi bi-chevron-left"></i> Anterior
+        </button>
+        <span class="ubi-pagina-chip">Página {{ paginaActual }} de {{ totalPaginas }}</span>
+        <button class="btn ubi-btn-ghost btn-sm" [disabled]="paginaActual === totalPaginas" (click)="siguientePagina()">
+          Siguiente <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- VERIFICACIÓN DE STOCK (ADMIN) -->
+  <!-- ============================================================ -->
+  <section class="ubi-card" *ngIf="vista === 'integridad' && isAdmin">
+    <div class="ubi-card-head">
+      <div>
+        <h3 class="ubi-card-titulo"><i class="bi bi-shield-check me-2"></i>Verificación de stock</h3>
+        <p class="ubi-card-desc">
+          Lotes cuyo stock total no coincide con la suma de sus ubicaciones. Revisa y corrige desde el lote.
+        </p>
+      </div>
+      <button class="btn ubi-btn-ghost" (click)="cargarIntegridad()" [disabled]="cargandoIntegridad">
+        <i class="bi bi-arrow-clockwise" [class.spin]="cargandoIntegridad"></i> Verificar
+      </button>
+    </div>
+
+    <div *ngIf="cargandoIntegridad" class="ubi-progreso">
+      <span class="spinner-border spinner-border-sm me-2"></span>Verificando integridad del stock...
+    </div>
+
+    <div class="table-responsive">
+      <table class="table ubi-tabla align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Lote</th>
+            <th>Producto</th>
+            <th class="text-center">Stock total</th>
+            <th class="text-center">Suma ubicaciones</th>
+            <th class="text-center">Diferencia</th>
+            <th class="text-center" style="width: 140px;">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="!cargandoIntegridad && integridad.length === 0">
+            <td colspan="6">
+              <div class="ubi-vacio">
+                <i class="bi bi-check2-circle"></i>
+                <p>Sin inconsistencias detectadas. El stock por ubicación coincide con el total de cada lote.</p>
+              </div>
+            </td>
+          </tr>
+          <tr *ngFor="let fila of integridad">
+            <td><span class="ubi-codigo">{{ fila.loteNumero }}</span></td>
+            <td>{{ fila.productoNombre }}</td>
+            <td class="text-center">{{ fila.stockTotal }}</td>
+            <td class="text-center">{{ fila.sumaUbicaciones }}</td>
+            <td class="text-center">
+              <span class="ubi-diferencia" [class.ok]="fila.diferencia === 0" [class.mal]="fila.diferencia !== 0">
+                {{ fila.diferencia > 0 ? '+' : '' }}{{ fila.diferencia }}
+              </span>
+            </td>
+            <td class="text-center">
+              <button class="btn ubi-btn-ghost btn-sm" (click)="irAlLote(fila.loteNumero)">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Ver lote
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- MODAL FORMULARIO -->
+  <!-- ============================================================ -->
+  <div class="ubi-modal-overlay" [class.active]="modalFormAbierto" (click)="cerrarModalForm()"></div>
+  <div class="ubi-modal" [class.active]="modalFormAbierto">
+    <div class="ubi-modal-head">
+      <div>
+        <span class="ubi-eyebrow">{{ ubicacionEditando ? 'Editar ubicación' : 'Nueva ubicación' }}</span>
+        <h3 class="ubi-card-titulo mb-0">
+          <i class="bi" [ngClass]="ubicacionEditando ? 'bi-pencil' : 'bi-plus-circle'"></i>
+          {{ ubicacionEditando ? 'Actualizar datos' : 'Registrar ubicación' }}
+        </h3>
+      </div>
+      <button type="button" class="ubi-modal-close" (click)="cerrarModalForm()">&times;</button>
+    </div>
+    <div class="ubi-modal-body">
+      <form [formGroup]="formUbicacion">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label ubi-label">Código <span class="text-danger">*</span></label>
+            <input type="text" class="form-control text-uppercase" formControlName="codigo" placeholder="Ej: VIT-01" maxlength="20">
+            <div class="ubi-error" *ngIf="formUbicacion.get('codigo')?.invalid && formUbicacion.get('codigo')?.touched">
+              Ingresa un código de hasta 20 caracteres.
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label ubi-label">Nombre <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" formControlName="nombre" placeholder="Ej: Vitrina principal" maxlength="100">
+            <div class="ubi-error" *ngIf="formUbicacion.get('nombre')?.invalid && formUbicacion.get('nombre')?.touched">
+              Ingresa el nombre de la ubicación.
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label ubi-label">Tipo <span class="text-danger">*</span></label>
+            <select class="form-select" formControlName="tipo">
+              <option *ngFor="let t of tipos" [value]="t">{{ tipoLabel(t) }}</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label ubi-label">Descripción</label>
+            <input type="text" class="form-control" formControlName="descripcion" placeholder="Referencia opcional" maxlength="255">
+          </div>
+        </div>
+
+        <div class="ubi-check-line" *ngIf="!ubicacionEditando">
+          <label class="ubi-check">
+            <input type="checkbox" formControlName="activa">
+            <span>Activa</span>
+          </label>
+        </div>
+        <div class="ubi-check-line">
+          <label class="ubi-check">
+            <input type="checkbox" formControlName="esDefecto">
+            <span>Usar como ubicación por defecto de este tipo</span>
+          </label>
+        </div>
+
+        <div class="ubi-nota" *ngIf="ubicacionEditando && unidadesDe(ubicacionEditando) > 0">
+          <i class="bi bi-info-circle me-1"></i>
+          Esta ubicación aún contiene {{ unidadesDe(ubicacionEditando) }} unidad(es). Para desactivarla, primero traslada o redistribuye el stock.
+        </div>
+
+        <div class="ubi-modal-actions">
+          <button type="button" class="btn ubi-btn-ghost" (click)="cerrarModalForm()" [disabled]="guardando">Cancelar</button>
+          <button type="button" class="btn ubi-btn-primary" (click)="guardarUbicacion()" [disabled]="guardando">
+            <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!guardando" class="bi bi-check2-circle me-1"></i>
+            {{ guardando ? 'Guardando...' : 'Guardar' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- MODAL DETALLE / CONTENIDO -->
+  <!-- ============================================================ -->
+  <div class="ubi-modal-overlay" [class.active]="modalDetalleAbierto" (click)="cerrarDetalle()"></div>
+  <div class="ubi-modal ubi-modal-lg" [class.active]="modalDetalleAbierto">
+    <div class="ubi-modal-head">
+      <div>
+        <span class="ubi-eyebrow">Contenido de la ubicación</span>
+        <h3 class="ubi-card-titulo mb-0">
+          <i class="bi" [ngClass]="ubicacionDetalle ? tipoIcono(ubicacionDetalle.tipo) : 'bi-geo-alt'"></i>
+          {{ ubicacionDetalle?.codigo }} · {{ ubicacionDetalle?.nombre }}
+        </h3>
+      </div>
+      <button type="button" class="ubi-modal-close" (click)="cerrarDetalle()">&times;</button>
+    </div>
+    <div class="ubi-modal-body">
+      <div class="ubi-detalle-resumen" *ngIf="ubicacionDetalle">
+        <span class="ubi-badge" [ngClass]="tipoBadge(ubicacionDetalle.tipo)">
+          <i class="bi" [ngClass]="tipoIcono(ubicacionDetalle.tipo)"></i> {{ tipoLabel(ubicacionDetalle.tipo) }}
+        </span>
+        <span class="ubi-estado" [class.inactiva]="!ubicacionDetalle.activa">
+          <i class="bi" [ngClass]="ubicacionDetalle.activa ? 'bi-check-circle-fill' : 'bi-slash-circle'"></i>
+          {{ ubicacionDetalle.activa ? 'Activa' : 'Inactiva' }}
+        </span>
+        <span class="ubi-detalle-dato"><strong>{{ unidadesDe(ubicacionDetalle) }}</strong> unidades</span>
+        <span class="ubi-detalle-dato"><strong>{{ contenidoDetalle.length }}</strong> lotes</span>
+        <span class="ubi-defecto" *ngIf="ubicacionDetalle.esDefecto"><i class="bi bi-star-fill"></i> Por defecto</span>
+      </div>
+
+      <div *ngIf="cargandoContenido && contenidoDetalle.length === 0" class="ubi-progreso">
+        <span class="spinner-border spinner-border-sm me-2"></span>Calculando contenido...
+      </div>
+
+      <div class="table-responsive" *ngIf="contenidoDetalle.length > 0">
+        <table class="table ubi-tabla align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Lote</th>
+              <th>Vencimiento</th>
+              <th class="text-center">Cantidad</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of contenidoDetalle">
+              <td class="fw-semibold">{{ item.productoNombre }}</td>
+              <td><span class="ubi-codigo">{{ item.loteNumero }}</span></td>
+              <td>
+                <span class="ubi-fecha" [class.critico]="vencimientoCritico(item.fechaVencimiento) && !vencimientoVencido(item.fechaVencimiento)"
+                  [class.vencido]="vencimientoVencido(item.fechaVencimiento)">
+                  {{ (item.fechaVencimiento | date:'dd/MM/yyyy') || '—' }}
+                </span>
+                <span class="ubi-fecha-sub" *ngIf="item.fechaVencimiento">{{ fechaVencimientoTexto(item.fechaVencimiento) }}</span>
+              </td>
+              <td class="text-center"><span class="ubi-unidades">{{ item.cantidad }}</span></td>
+              <td>
+                <span class="ubi-estado" *ngIf="item.estado" [class.inactiva]="item.estado !== 'activo'">
+                  {{ item.estado | titlecase }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ubi-vacio" *ngIf="!cargandoContenido && contenidoDetalle.length === 0">
+        <i class="bi bi-inbox"></i>
+        <p>Esta ubicación no tiene lotes con stock.</p>
+      </div>
+    </div>
+  </div>
+
+</div>

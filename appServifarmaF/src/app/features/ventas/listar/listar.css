@@ -311,6 +311,41 @@ body {
 /* ============================================================
    RESPONSIVE
    ============================================================ */
+/* ===== PLAN DE PICKING RF36 (sugerido en carrito / final interno) ===== */
+.plan-sugerido {
+  margin-top: 0.25rem;
+  color: #0f766e;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.plan-final {
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  background: #f0fdfa;
+  border: 2px solid #0d9488;
+  border-radius: 14px;
+}
+
+.plan-final-titulo {
+  margin-bottom: 0.5rem;
+  color: #0f766e;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.plan-final-lista {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: #134e4a;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.plan-final-interno {
+  border-width: 1px;
+}
+
 @media (max-width: 767.98px) {
   .modal-dialog {
     margin: 0.5rem;

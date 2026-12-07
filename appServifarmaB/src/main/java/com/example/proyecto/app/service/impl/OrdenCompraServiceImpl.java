@@ -4,6 +4,7 @@ import com.example.proyecto.app.dto.request.ActualizarOrdenCompraRequest;
 import com.example.proyecto.app.dto.request.ItemReposicionRequest;
 import com.example.proyecto.app.dto.request.RecepcionRequest;
 import com.example.proyecto.app.dto.request.RegistroCompraRequest;
+import com.example.proyecto.app.dto.request.UbicacionCantidad;
 import com.example.proyecto.app.dto.response.EnvioOrdenResponse;
 import com.example.proyecto.app.dto.response.OrdenCompraResponse;
 import com.example.proyecto.app.dto.response.UmbralVencimientoResponse;
@@ -25,6 +26,7 @@ import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.ProveedorRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.EnvioCorreoService;
+import com.example.proyecto.app.service.LoteStockService;
 import com.example.proyecto.app.service.OrdenCompraService;
 import com.example.proyecto.app.service.ReposicionService;
 import com.example.proyecto.app.util.OrdenCompraPdfGenerator;
@@ -66,6 +68,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     private final HistorialCostoRepository historialCostoRepository;
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final UmbralVencimientoProvider umbralVencimientoProvider;
+    private final LoteStockService loteStockService;
 
     // ------------------------------------------------------------------ crear
 
@@ -491,7 +494,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
             if (precioVenta != null && precioVenta.signum() < 0) {
                 throw bad("El precio de venta no puede ser negativo.");
             }
-            recepcionarDetalle(orden, detalle, linea.getCantidadRecibida(), usuario, precioVenta);
+            recepcionarDetalle(orden, detalle, linea.getCantidadRecibida(), usuario, precioVenta, linea);
         }
 
         boolean completa = orden.getDetalles().stream().allMatch(d -> d.pendiente() == 0);
@@ -598,7 +601,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
      * recepción (sin llamadas externas) para cumplir el objetivo de < 2 s.
      */
     private void recepcionarDetalle(OrdenCompra orden, DetalleOrdenCompra detalle, int recibidas, Usuario usuario,
-            BigDecimal precioVentaLinea) {
+            BigDecimal precioVentaLinea, RecepcionRequest.Linea linea) {
         Producto producto = detalle.getProducto();
         Proveedor proveedor = orden.getProveedor();
         BigDecimal costo = detalle.getPrecioCompraEstimado();
@@ -618,13 +621,9 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
                 throw new DuplicadoException("El código de lote '" + detalle.getLote()
                         + "' ya existe y pertenece a otro producto o proveedor.");
             }
-            lote.setCantidad(lote.getCantidad() + recibidas);
             lote.setPrecioCompra(costo);
             if (precioVentaLinea != null) {
                 lote.setPrecioVenta(precioVentaLinea);
-            }
-            if (lote.getEstado() == Lote.EstadoLote.agotado) {
-                lote.setEstado(Lote.EstadoLote.activo);
             }
             lote = loteRepository.save(lote);
         } else {
@@ -635,13 +634,17 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
                     .numeroFactura(orden.getNumeroFactura())
                     .fechaIngreso(LocalDate.now())
                     .fechaVencimiento(detalle.getFechaVencimiento())
-                    .cantidad(recibidas)
+                    .cantidad(0)
                     .precioCompra(costo)
                     .precioVenta(precioVenta)
                     .estado(Lote.EstadoLote.activo)
                     .build();
             lote = loteRepository.save(lote);
         }
+
+        // RF36: el incremento de stock se aplica siempre a través de
+        // LoteStockService, distribuyéndolo por ubicación.
+        distribuirIngreso(lote, recibidas, linea, orden);
 
         movimientoStockRepository.save(MovimientoStock.builder()
                 .lote(lote)
@@ -666,6 +669,30 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
 
         detalle.setCantidadRecibida((detalle.getCantidadRecibida() == null ? 0 : detalle.getCantidadRecibida())
                 + recibidas);
+    }
+
+    private void distribuirIngreso(Lote lote, int recibidas, RecepcionRequest.Linea linea,
+                                   OrdenCompra orden) {
+        String motivo = "Recepción de compra. Factura/guía: "
+                + (orden.getNumeroFactura() == null ? "N/A" : orden.getNumeroFactura());
+        List<UbicacionCantidad> distribucion = linea.getDistribucion();
+        if (distribucion != null && !distribucion.isEmpty()) {
+            int suma = distribucion.stream()
+                    .mapToInt(item -> item.getCantidad() == null ? 0 : item.getCantidad())
+                    .sum();
+            if (suma != recibidas) {
+                throw bad("La distribución por ubicación (" + suma
+                        + ") debe sumar las unidades recibidas (" + recibidas + ").");
+            }
+            for (UbicacionCantidad item : distribucion) {
+                if (item.getCantidad() != null && item.getCantidad() > 0) {
+                    loteStockService.ingresar(lote.getId(), item.getUbicacionId(),
+                            item.getCantidad(), motivo);
+                }
+            }
+        } else {
+            loteStockService.ingresar(lote.getId(), linea.getUbicacionId(), recibidas, motivo);
+        }
     }
 
     private long pendientesTotales(OrdenCompra orden) {

@@ -2,3 +2,20 @@
 .registro-compra-page .table > :not(caption) > * > * { vertical-align: middle; }
 .registro-compra-page .form-label { font-size: 0.875rem; }
 .registro-compra-page .badge { font-weight: 500; }
+.badge-frio-recep {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: #cffafe;
+  color: #0e7490;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+.recep-reparto-fila {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+.recep-reparto-fila .recep-cantidad { width: 82px; flex: 0 0 82px; }

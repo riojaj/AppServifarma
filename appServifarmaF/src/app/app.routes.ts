@@ -19,7 +19,19 @@ export const routes: Routes = [
     canActivate: [AuthGuard],
     children: [
       // Dashboard (carga directa, sin lazy loading)
+      // Compartido: si el rol es admin muestra el panel gerencial (RF38);
+      // los demás roles conservan su dashboard operativo actual.
       { path: 'dashboard', component: DashboardComponent },
+
+      // Acceso directo al panel gerencial (RF38): mismo componente del
+      // dashboard admin, protegido por rol en la ruta (guard + data).
+      {
+        path: 'dashboard-gerencial',
+        loadComponent: () => import('./features/dashboard/panel-gerencial/panel-gerencial')
+          .then(m => m.PanelGerencialComponent),
+        canActivate: [AuthGuard],
+        data: { roles: ['admin'] }
+      },
 
       // ============================================================
       // CATÁLOGOS MAESTROS
@@ -119,6 +131,20 @@ export const routes: Routes = [
           // Reutiliza el mismo listar con un filtro aplicado (igual que antes en lotes-routing-module.ts)
           { path: 'proximos-a-vencer', loadComponent: () => import('./features/lotes/listar/listar').then(m => m.ListarComponent) }
         ]
+      },
+      {
+        // RF36: gestión de ubicaciones físicas y verificación de stock
+        path: 'ubicaciones',
+        loadComponent: () => import('./features/ubicaciones/ubicaciones').then(m => m.UbicacionesComponent),
+        canActivate: [AuthGuard],
+        data: { roles: ['admin', 'vendedor'] }
+      },
+      {
+        // RF37: transferencias de stock entre ubicaciones (admin y vendedor)
+        path: 'transferencias',
+        loadComponent: () => import('./features/transferencias/transferencias').then(m => m.TransferenciasComponent),
+        canActivate: [AuthGuard],
+        data: { roles: ['admin', 'vendedor'] }
       },
       {
         path: 'movimientos-stock',

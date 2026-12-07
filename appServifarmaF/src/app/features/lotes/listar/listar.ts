@@ -5,13 +5,16 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } 
 import { LoteService } from '../../../core/services/lote';
 import { ProductoService } from '../../../core/services/producto';
 import { ProveedorService } from '../../../core/services/proveedor';
+import { UbicacionService } from '../../../core/services/ubicacion';
 import { AuthService } from '../../../core/auth';
 import { Lote } from '../../../core/models/lote.model';
 import { Producto } from '../../../core/models/producto.model';
 import { Proveedor } from '../../../core/models/proveedor.model';
+import { LoteUbicacion, TrasladoUbicacion, Ubicacion } from '../../../core/models/ubicacion.model';
 import { environment } from '../../../../environments/environment';
 import Swal from 'sweetalert2';
-import { Subject, takeUntil } from 'rxjs';
+import { Subject, forkJoin, of, takeUntil } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 
 @Component({
   selector: 'app-listar-lotes',
@@ -28,7 +31,12 @@ export class ListarComponent implements OnInit, OnDestroy {
   filtroProducto: string = '';
   filtroEstado: string = '';
   filtroVencimiento: string = '';
+  filtroUbicacionId: number | null = null;
   fechaIngresoActual: string = '';
+
+  ubicacionesActivas: Ubicacion[] = [];
+  distribuciones: Record<number, LoteUbicacion[]> = {};
+  private distribucionesEnProceso = new Set<number>();
 
   cargando: boolean = false;
   isAdmin: boolean = false;
@@ -64,10 +72,27 @@ export class ListarComponent implements OnInit, OnDestroy {
   modalDetalleAbierto: boolean = false;
   loteDetalle: Lote | null = null;
 
+  modalUbicacionesAbierto: boolean = false;
+  loteUbicaciones: Lote | null = null;
+  distribucionesPanel: LoteUbicacion[] = [];
+  cargandoPanel: boolean = false;
+  historialTraslados: TrasladoUbicacion[] = [];
+  cargandoHistorial: boolean = false;
+
+  redistribucionCantidades: Record<number, number> = {};
+  motivoRedistribucion: string = '';
+  guardandoRedistribucion: boolean = false;
+
+  ubicacionAjusteId: number | null = null;
+  distribucionesAjustar: LoteUbicacion[] = [];
+
+  private destruido: boolean = false;
+
   constructor(
     private loteService: LoteService,
     private productoService: ProductoService,
     private proveedorService: ProveedorService,
+    private ubicacionService: UbicacionService,
     private authService: AuthService,
     private fb: FormBuilder,
     private route: ActivatedRoute,
@@ -108,6 +133,7 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.actualizarFechas();
     this.cargarProductos();
     this.cargarProveedores();
+    this.cargarUbicacionesActivas();
 
     this.route.url.pipe(takeUntil(this.destroy$)).subscribe(url => {
       const path = url.map(seg => seg.path).join('/');
@@ -127,6 +153,7 @@ export class ListarComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destruido = true;
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -160,6 +187,7 @@ export class ListarComponent implements OnInit, OnDestroy {
             );
           }
           this.lotes = filtrados;
+          this.cargarDistribucionesLotes(filtrados);
           this.aplicarFiltros();
           this.calcularAlertas();
           this.cargando = false;
@@ -192,10 +220,233 @@ export class ListarComponent implements OnInit, OnDestroy {
       });
   }
 
+  // ==================== UBICACIONES (RF36) ====================
+
+  cargarUbicacionesActivas(): void {
+    this.ubicacionService.listar(true)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (data) => {
+          this.ubicacionesActivas = data || [];
+          // Si el panel por lote ya estaba abierto, completa sus opciones.
+          if (this.modalUbicacionesAbierto && this.loteUbicaciones
+            && !Object.keys(this.redistribucionCantidades).length) {
+            this.inicializarPanelTrasladoRedistribucion();
+          }
+          this.cdr.detectChanges();
+        },
+        error: (err) => console.error('Error cargando ubicaciones:', err)
+      });
+  }
+
+  cargarDistribucionesLotes(lotes: Lote[]): void {
+    const pendientes = (lotes || []).filter(l => l.id != null
+      && !(l.id in this.distribuciones)
+      && !this.distribucionesEnProceso.has(l.id));
+    if (!pendientes.length) return;
+    pendientes.forEach(l => this.distribucionesEnProceso.add(l.id!));
+    this.procesarDistribuciones(pendientes, 0);
+  }
+
+  private procesarDistribuciones(lotes: Lote[], inicio: number): void {
+    if (this.destruido) return;
+    if (inicio >= lotes.length) {
+      if (this.filtroUbicacionId) this.aplicarFiltros();
+      this.cdr.detectChanges();
+      return;
+    }
+    const chunk = lotes.slice(inicio, inicio + 5);
+    forkJoin(chunk.map(lote => this.ubicacionService.obtenerLoteUbicaciones(lote.id!).pipe(
+      map(rows => ({ lote, rows })),
+      catchError(() => of({ lote, rows: [] as LoteUbicacion[] }))
+    ))).subscribe({
+      next: (resultados) => {
+        if (this.destruido) return;
+        for (const { lote, rows } of resultados) {
+          if (lote.id != null) {
+            this.distribuciones[lote.id] = rows || [];
+            this.distribucionesEnProceso.delete(lote.id);
+          }
+        }
+        this.cdr.detectChanges();
+        this.procesarDistribuciones(lotes, inicio + chunk.length);
+      },
+      error: () => {
+        lotes.forEach(l => { if (l.id != null) this.distribucionesEnProceso.delete(l.id); });
+        if (this.destruido) return;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  getDistribuciones(lote: Lote): LoteUbicacion[] | undefined {
+    return lote.id != null ? this.distribuciones[lote.id] : [];
+  }
+
+  esCadenaFrio(lote: Lote | null | undefined): boolean {
+    if (!lote) return false;
+    const producto = this.productos.find(p => p.id === lote.productoId);
+    return !!producto?.requiereCadenaFrio;
+  }
+
+  ubicacionesPermitidas(lote: Lote | null | undefined): Ubicacion[] {
+    if (!lote || !this.esCadenaFrio(lote)) return this.ubicacionesActivas;
+    return this.ubicacionesActivas.filter(u => u.tipo === 'REFRIGERADO');
+  }
+
+  get sumaDistribucionPanel(): number {
+    return this.distribucionesPanel.reduce((acc, d) => acc + (Number(d.cantidad) || 0), 0);
+  }
+
+  get sinAsignar(): number {
+    return (this.loteUbicaciones?.cantidad || 0) - this.sumaDistribucionPanel;
+  }
+
+  get sumaRedistribucion(): number {
+    return Object.values(this.redistribucionCantidades)
+      .reduce((acc, v) => acc + (Number(v) || 0), 0);
+  }
+
+  get redistribucionValida(): boolean {
+    const total = this.loteUbicaciones?.cantidad || 0;
+    return total > 0 && Math.trunc(this.sumaRedistribucion) === Math.trunc(total);
+  }
+
+  abrirPanelUbicaciones(lote: Lote): void {
+    this.loteUbicaciones = lote;
+    this.modalUbicacionesAbierto = true;
+    this.motivoRedistribucion = '';
+    this.redistribucionCantidades = {};
+    this.recargarPanel();
+    this.cargarHistorial(lote.id!);
+    this.cdr.detectChanges();
+  }
+
+  cerrarPanelUbicaciones(): void {
+    this.modalUbicacionesAbierto = false;
+    this.loteUbicaciones = null;
+    this.distribucionesPanel = [];
+    this.historialTraslados = [];
+    this.cdr.detectChanges();
+  }
+
+  private recargarPanel(): void {
+    const lote = this.loteUbicaciones;
+    if (!lote?.id) return;
+    this.cargandoPanel = true;
+    this.ubicacionService.obtenerLoteUbicaciones(lote.id)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (rows) => {
+          this.distribuciones[lote.id!] = rows || [];
+          this.distribucionesPanel = rows || [];
+          this.cargandoPanel = false;
+          this.inicializarPanelTrasladoRedistribucion();
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          this.cargandoPanel = false;
+          Swal.fire('Error', err.error?.mensaje || 'No se pudo cargar la distribuciÃ³n del lote', 'error');
+          this.cdr.detectChanges();
+        }
+      });
+  }
+
+  private inicializarPanelTrasladoRedistribucion(): void {
+    const permitidas = this.ubicacionesPermitidas(this.loteUbicaciones);
+    const cantidades: Record<number, number> = {};
+    for (const u of permitidas) {
+      if (u.id == null) continue;
+      const fila = this.distribucionesPanel.find(d => d.ubicacionId === u.id);
+      cantidades[u.id] = fila ? fila.cantidad : 0;
+    }
+    this.redistribucionCantidades = cantidades;
+  }
+
+  abrirTransferencia(lote: Lote | null): void {
+    if (!lote?.id) return;
+    const loteId = lote.id;
+    this.cerrarPanelUbicaciones();
+    this.router.navigate(['/transferencias'], { queryParams: { loteId, nueva: 1 } });
+  }
+
+  cargarHistorial(loteId: number): void {
+    this.cargandoHistorial = true;
+    this.ubicacionService.listarTraslados(loteId)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (data) => {
+          this.historialTraslados = data || [];
+          this.cargandoHistorial = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.historialTraslados = [];
+          this.cargandoHistorial = false;
+          this.cdr.detectChanges();
+        }
+      });
+  }
+
+  guardarRedistribucion(): void {
+    const lote = this.loteUbicaciones;
+    if (!lote?.id || this.guardandoRedistribucion) return;
+    if (!this.redistribucionValida) {
+      Swal.fire('AtenciÃ³n', 'La suma de la distribuciÃ³n debe ser exactamente el stock total del lote.', 'warning');
+      return;
+    }
+    const distribucion = Object.entries(this.redistribucionCantidades)
+      .map(([ubicacionId, cantidad]) => ({
+        ubicacionId: Number(ubicacionId),
+        cantidad: Math.trunc(Number(cantidad) || 0)
+      }))
+      .filter(d => d.cantidad > 0);
+    if (!distribucion.length) {
+      Swal.fire('AtenciÃ³n', 'Indica al menos una ubicaciÃ³n con cantidad mayor a cero.', 'warning');
+      return;
+    }
+    this.guardandoRedistribucion = true;
+    this.ubicacionService.redistribuir({
+      loteId: lote.id,
+      distribucion,
+      motivo: this.motivoRedistribucion?.trim() || null
+    }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: () => {
+        this.guardandoRedistribucion = false;
+        this.motivoRedistribucion = '';
+        this.recargarPanel();
+        this.cargarHistorial(lote.id!);
+        Swal.fire('Ã‰xito', 'DistribuciÃ³n actualizada correctamente', 'success');
+      },
+      error: (err) => {
+        this.guardandoRedistribucion = false;
+        Swal.fire('Error', err.error?.mensaje || 'No se pudo actualizar la distribuciÃ³n', 'error');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  cantidadRedistribucion(u: Ubicacion): number {
+    return u.id != null ? (Number(this.redistribucionCantidades[u.id]) || 0) : 0;
+  }
+
+  actualizarCantidadRedistribucion(u: Ubicacion, valor: number | string | null): void {
+    if (u.id == null) return;
+    const cantidad = Math.trunc(Number(valor) || 0);
+    this.redistribucionCantidades[u.id] = cantidad < 0 ? 0 : cantidad;
+  }
+
   aplicarFiltros(): void {
     let filtrados = this.lotes;
     if (this.filtroEstado) {
       filtrados = filtrados.filter(l => l.estado === this.filtroEstado);
+    }
+    if (this.filtroUbicacionId) {
+      const ubicacionId = this.filtroUbicacionId;
+      filtrados = filtrados.filter(l => {
+        const dists = l.id != null ? this.distribuciones[l.id] : undefined;
+        return !!dists?.some(d => d.ubicacionId === ubicacionId && d.cantidad > 0);
+      });
     }
     this.lotesFiltrados = filtrados;
     this.paginaActual = 1;
@@ -213,6 +464,7 @@ export class ListarComponent implements OnInit, OnDestroy {
           .subscribe({
             next: (data) => {
               this.lotes = data;
+              this.cargarDistribucionesLotes(data);
               this.aplicarFiltros();
               this.cdr.detectChanges();
             },
@@ -224,6 +476,7 @@ export class ListarComponent implements OnInit, OnDestroy {
           .subscribe({
             next: (data) => {
               this.lotes = [data];
+              this.cargarDistribucionesLotes([data]);
               this.aplicarFiltros();
               this.cdr.detectChanges();
             },
@@ -246,7 +499,8 @@ export class ListarComponent implements OnInit, OnDestroy {
   limpiarFiltros(): void {
     this.filtroProducto = '';
     this.filtroEstado = '';
-    this.router.navigate(['/inventario']);
+    this.filtroUbicacionId = null;
+    this.filtroVencimiento = '';
     this.cargarLotes();
   }
 
@@ -350,7 +604,7 @@ export class ListarComponent implements OnInit, OnDestroy {
           this.guardandoIngresoAjuste = false;
           this.cerrarModalIngresoAjuste();
           this.cargarLotes();
-          Swal.fire('Éxito', 'Ingreso por ajuste registrado correctamente', 'success');
+          Swal.fire('Ã‰xito', 'Ingreso por ajuste registrado correctamente', 'success');
         },
         error: (err) => {
           this.guardandoIngresoAjuste = false;
@@ -367,13 +621,13 @@ export class ListarComponent implements OnInit, OnDestroy {
 
   eliminar(id: number): void {
     Swal.fire({
-      title: '¿Eliminar lote?',
-      text: 'Esta acción no se puede deshacer',
+      title: 'Â¿Eliminar lote?',
+      text: 'Esta acciÃ³n no se puede deshacer',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#dc2626',
       cancelButtonColor: '#6b7280',
-      confirmButtonText: 'Sí, eliminar',
+      confirmButtonText: 'SÃ­, eliminar',
       cancelButtonText: 'Cancelar',
       reverseButtons: true,
       customClass: { popup: 'swal-farmaceutico' }
@@ -399,13 +653,13 @@ export class ListarComponent implements OnInit, OnDestroy {
 
   marcarDeteriorado(id: number): void {
     Swal.fire({
-      title: '¿Marcar como deteriorado?',
-      text: 'Este lote pasará a estado "deteriorado" y no podrá ser vendido.',
+      title: 'Â¿Marcar como deteriorado?',
+      text: 'Este lote pasarÃ¡ a estado "deteriorado" y no podrÃ¡ ser vendido.',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#f59e0b',
       cancelButtonColor: '#6b7280',
-      confirmButtonText: 'Sí, marcar',
+      confirmButtonText: 'SÃ­, marcar',
       cancelButtonText: 'Cancelar',
       reverseButtons: true,
       customClass: { popup: 'swal-farmaceutico' }
@@ -541,7 +795,7 @@ export class ListarComponent implements OnInit, OnDestroy {
           this.guardandoEditar = false;
           this.cerrarModalEditar();
           this.cargarLotes();
-          Swal.fire('Éxito', 'Lote actualizado correctamente', 'success');
+          Swal.fire('Ã‰xito', 'Lote actualizado correctamente', 'success');
         },
         error: (err) => {
           this.guardandoEditar = false;
@@ -560,8 +814,22 @@ export class ListarComponent implements OnInit, OnDestroy {
         next: (data: Lote) => {
           this.loteAjustar = data;
           this.formAjustar.patchValue({ tipoMovimiento: 'ajuste', cantidad: '', observacion: '' });
+          this.ubicacionAjusteId = null;
+          this.distribucionesAjustar = data.id != null ? (this.distribuciones[data.id] || []) : [];
           this.cargando = false;
           this.cdr.detectChanges();
+          if (data.id != null && !this.distribuciones[data.id]) {
+            this.ubicacionService.obtenerLoteUbicaciones(data.id)
+              .pipe(takeUntil(this.destroy$))
+              .subscribe({
+                next: (rows) => {
+                  this.distribuciones[data.id!] = rows || [];
+                  this.distribucionesAjustar = rows || [];
+                  this.cdr.detectChanges();
+                },
+                error: () => undefined
+              });
+          }
         },
         error: (err) => {
           console.error(err);
@@ -576,6 +844,8 @@ export class ListarComponent implements OnInit, OnDestroy {
     this.modalAjustarAbierto = false;
     this.guardandoAjustar = false;
     this.loteAjustar = null;
+    this.ubicacionAjusteId = null;
+    this.distribucionesAjustar = [];
     this.formAjustar.reset({ tipoMovimiento: 'ajuste' });
   }
 
@@ -589,7 +859,8 @@ export class ListarComponent implements OnInit, OnDestroy {
       cantidad: this.formAjustar.value.cantidad,
       tipoMovimiento: this.formAjustar.value.tipoMovimiento,
       observacion: String(this.formAjustar.value.observacion).trim(),
-      usuarioId: this.usuarioId
+      usuarioId: this.usuarioId,
+      ubicacionId: this.ubicacionAjusteId || null
     };
     this.guardandoAjustar = true;
     this.loteService.ajustarStock(this.loteIdAjustar, request)
@@ -599,7 +870,7 @@ export class ListarComponent implements OnInit, OnDestroy {
           this.guardandoAjustar = false;
           this.cerrarModalAjustar();
           this.cargarLotes();
-          Swal.fire('Éxito', response.mensaje || 'Stock ajustado correctamente', 'success');
+          Swal.fire('Ã‰xito', response.mensaje || 'Stock ajustado correctamente', 'success');
         },
         error: (err) => {
           this.guardandoAjustar = false;
@@ -616,6 +887,7 @@ export class ListarComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (data: Lote) => {
           this.loteDetalle = data;
+          this.cargarDistribucionesLotes([data]);
           this.cargando = false;
           this.cdr.detectChanges();
         },
@@ -638,3 +910,4 @@ export class ListarComponent implements OnInit, OnDestroy {
     return lote.id!;
   }
 }
+

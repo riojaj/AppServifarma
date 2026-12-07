@@ -2,6 +2,7 @@ package com.example.proyecto.app.util;
 
 import com.example.proyecto.app.dto.response.AnalisisEstadisticasResponse;
 import com.example.proyecto.app.dto.response.EstadisticasVentasResponse;
+import com.example.proyecto.app.dto.response.IndicadoresGerencialesResponse;
 import com.example.proyecto.app.dto.response.ReporteDigemitResponse;
 import com.example.proyecto.app.dto.response.ReporteRentabilidadResponse;
 import com.example.proyecto.app.dto.response.ReporteRotacionPermanenciaResponse;
@@ -1161,6 +1162,318 @@ public final class ReportePdfGenerator {
             return baos.toByteArray();
         } catch (Exception e) {
             DocumentException de = new DocumentException("Error al generar PDF de rotación y permanencia: " + e.getMessage());
+            de.initCause(e);
+            throw de;
+        }
+    }
+
+    // ============================================================
+    // 5. PANEL DE INDICADORES GERENCIALES (RF38)
+    // ============================================================
+
+    public static byte[] generarPdfIndicadoresGerenciales(IndicadoresGerencialesResponse panel,
+                                                          String razonSocial,
+                                                          String usuario) throws DocumentException {
+        MetadataPdf metadata = metadata(razonSocial, usuario);
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.A4);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            agregarPiePagina(writer, "Panel de Indicadores Gerenciales", metadata);
+            document.open();
+
+            String periodoTexto = "Período: " + fecha(panel.getFechaInicio()) + " al " + fecha(panel.getFechaFin())
+                    + (panel.getCategoriaNombre() == null ? "" : " | Categoría: " + panel.getCategoriaNombre());
+            agregarEncabezado(document, "INDICADORES GERENCIALES", periodoTexto, metadata);
+
+            IndicadoresGerencialesResponse.ResumenRango rango = panel.getResumenRango();
+            IndicadoresGerencialesResponse.KpisFijos kpis = panel.getKpisFijos();
+            IndicadoresGerencialesResponse.Vencimientos vencimientos = panel.getVencimientos();
+            IndicadoresGerencialesResponse.StockBajo stockBajo = panel.getStockBajo();
+
+            List<String> conclusiones = new ArrayList<>();
+            IndicadoresGerencialesResponse.MedioPagoResumen medioPrincipal = null;
+            if (panel.getVentasPorMedioPago() != null) {
+                for (IndicadoresGerencialesResponse.MedioPagoResumen medio : panel.getVentasPorMedioPago()) {
+                    if (medioPrincipal == null
+                            || nz(medio.getMonto()).compareTo(nz(medioPrincipal.getMonto())) > 0) {
+                        medioPrincipal = medio;
+                    }
+                }
+            }
+            if (medioPrincipal != null && nz(medioPrincipal.getMonto()).compareTo(BigDecimal.ZERO) > 0) {
+                conclusiones.add("El medio de pago principal fue " + texto(medioPrincipal.getMedioPago(), "N/A")
+                        + ", con el " + porcentajeDirectoTexto(medioPrincipal.getPorcentaje())
+                        + " de las ventas del período.");
+            } else {
+                conclusiones.add("No se registraron pagos reales en el período analizado.");
+            }
+            if (vencimientos != null) {
+                conclusiones.add(vencimientos.getProximos30Dias() + " lotes vencen en los próximos "
+                        + vencimientos.getUmbral30Dias() + " días y "
+                        + vencimientos.getVencidosConStock() + " lotes están vencidos con stock "
+                        + "(estado al momento de generar).");
+            }
+            if (rango != null) {
+                conclusiones.add(rango.getMargenPorcentual() == null
+                        ? "No se registró margen del período porque no hubo ventas netas."
+                        : "La utilidad bruta fue " + dinero(rango.getUtilidadBruta())
+                                + ", con un margen de " + porcentajeDirectoTexto(rango.getMargenPorcentual())
+                                + " sobre las ventas netas del período.");
+            }
+            if (stockBajo != null) {
+                conclusiones.add(stockBajo.getTotalProductos()
+                        + " productos están en o por debajo de su stock mínimo (estado al momento de generar).");
+            }
+            agregarResumenEjecutivo(document, conclusiones);
+
+            if (kpis != null && rango != null) {
+                agregarTarjetas(document, new String[][]{
+                    {"Ventas netas de hoy", dinero(kpis.getVentasNetasHoy())},
+                    {"Ventas netas del mes", dinero(kpis.getVentasNetasMesCurso())},
+                    {"Ventas netas del período", dinero(rango.getVentasNetas())},
+                    {"Utilidad bruta", dinero(rango.getUtilidadBruta())}
+                });
+                agregarTarjetas(document, new String[][]{
+                    {"Variación de hoy", variacionTexto(kpis.getVariacionVentasHoyPorcentaje())},
+                    {"Variación del mes", variacionTexto(kpis.getVariacionVentasMesPorcentaje())},
+                    {"Costo de lo vendido", dinero(rango.getCostoVendido())},
+                    {"Margen del período", rango.getMargenPorcentual() == null
+                                    ? "Sin ventas" : porcentajeDirectoTexto(rango.getMargenPorcentual())}
+                });
+                agregarTarjetas(document, new String[][]{
+                    {"Transacciones", String.valueOf(rango.getCantidadTransacciones())},
+                    {"Ticket promedio", dinero(rango.getTicketPromedio())},
+                    {"Devoluciones", dinero(rango.getMontoDevoluciones())},
+                    {"Mermas", dinero(rango.getMontoMermas())}
+                });
+            }
+
+            if (panel.getSerieVentas() != null && !panel.getSerieVentas().isEmpty()) {
+                agregarTituloSeccion(document,
+                        "EVOLUCIÓN DE VENTAS NETAS (" + texto(panel.getGranularidadSerie(), "serie") + ")");
+                PdfPTable tabla = crearTabla(
+                    new String[]{"Periodo", "Ventas netas", "Transacciones", "Distribución"},
+                    new float[]{1.6f, 1.6f, 1.4f, 2.6f},
+                    COLOR_SECUNDARIO
+                );
+                List<BigDecimal> valores = new ArrayList<>();
+                for (IndicadoresGerencialesResponse.PuntoSerie punto : panel.getSerieVentas()) {
+                    valores.add(nz(punto.getVentasNetas()));
+                }
+                BigDecimal maximo = maximoValor(valores);
+                int fila = 0;
+                for (IndicadoresGerencialesResponse.PuntoSerie punto : panel.getSerieVentas()) {
+                    tabla.addCell(celdaDato(texto(punto.getPeriodo(), "—"), fila, Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(dinero(punto.getVentasNetas()), fila, Element.ALIGN_RIGHT));
+                    tabla.addCell(celdaDato(String.valueOf(punto.getCantidadTransacciones()), fila,
+                            Element.ALIGN_CENTER));
+                    tabla.addCell(crearCeldaBarra(punto.getVentasNetas(), maximo, COLOR_PRIMARIO));
+                    fila++;
+                }
+                document.add(tabla);
+            }
+
+            if (panel.getTopProductos() != null && !panel.getTopProductos().isEmpty()) {
+                agregarTituloSeccion(document, "TOP 10 PRODUCTOS MÁS VENDIDOS");
+                PdfPTable tabla = crearTabla(
+                    new String[]{"Producto", "Unidades", "Importe", "Utilidad bruta"},
+                    new float[]{3.2f, 1.2f, 1.6f, 1.6f},
+                    COLOR_PRIMARIO
+                );
+                int fila = 0;
+                for (IndicadoresGerencialesResponse.ProductoTop producto : panel.getTopProductos()) {
+                    tabla.addCell(celdaDato(texto(producto.getProductoNombre(), "N/A"), fila, Element.ALIGN_LEFT));
+                    tabla.addCell(celdaDato(String.valueOf(producto.getUnidadesVendidas()), fila,
+                            Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(dinero(producto.getImporte()), fila, Element.ALIGN_RIGHT));
+                    tabla.addCell(celdaDato(dinero(producto.getUtilidadBruta()), fila, Element.ALIGN_RIGHT));
+                    fila++;
+                }
+                document.add(tabla);
+            }
+
+            if (panel.getVentasPorMedioPago() != null && !panel.getVentasPorMedioPago().isEmpty()) {
+                agregarTituloSeccion(document, "VENTAS POR MEDIO DE PAGO");
+                PdfPTable tabla = crearTabla(
+                    new String[]{"Medio de pago", "Monto", "Operaciones", "Participación", "Distribución"},
+                    new float[]{1.8f, 1.5f, 1.3f, 1.3f, 1.8f},
+                    COLOR_SECUNDARIO
+                );
+                List<BigDecimal> montos = new ArrayList<>();
+                BigDecimal totalPagos = BigDecimal.ZERO;
+                for (IndicadoresGerencialesResponse.MedioPagoResumen medio : panel.getVentasPorMedioPago()) {
+                    montos.add(nz(medio.getMonto()));
+                    totalPagos = totalPagos.add(nz(medio.getMonto()));
+                }
+                BigDecimal maximo = maximoValor(montos);
+                int fila = 0;
+                for (IndicadoresGerencialesResponse.MedioPagoResumen medio : panel.getVentasPorMedioPago()) {
+                    tabla.addCell(celdaDato(texto(medio.getMedioPago(), "N/A"), fila, Element.ALIGN_LEFT));
+                    tabla.addCell(celdaDato(dinero(medio.getMonto()), fila, Element.ALIGN_RIGHT));
+                    tabla.addCell(celdaDato(String.valueOf(medio.getCantidadOperaciones()), fila,
+                            Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(porcentajeTexto(medio.getMonto(), totalPagos), fila,
+                            Element.ALIGN_CENTER));
+                    tabla.addCell(crearCeldaBarra(medio.getMonto(), maximo, COLOR_PRIMARIO));
+                    fila++;
+                }
+                document.add(tabla);
+            }
+
+            if (panel.getPagosSimulados() != null && panel.getPagosSimulados().getPorMedioPago() != null
+                    && !panel.getPagosSimulados().getPorMedioPago().isEmpty()) {
+                agregarTituloSeccion(document, "PAGOS SIMULADOS (NO SUMAN A LAS VENTAS REALES)");
+                PdfPTable tabla = crearTabla(
+                    new String[]{"Medio de pago", "Monto", "Operaciones", "Participación"},
+                    new float[]{2.0f, 1.7f, 1.5f, 1.6f},
+                    COLOR_SECUNDARIO
+                );
+                BigDecimal totalSimulado = nz(panel.getPagosSimulados().getTotal());
+                int fila = 0;
+                for (IndicadoresGerencialesResponse.MedioPagoResumen medio
+                        : panel.getPagosSimulados().getPorMedioPago()) {
+                    tabla.addCell(celdaDato("SIMULADO - " + texto(medio.getMedioPago(), "N/A"), fila,
+                            Element.ALIGN_LEFT));
+                    tabla.addCell(celdaDato(dinero(medio.getMonto()), fila, Element.ALIGN_RIGHT));
+                    tabla.addCell(celdaDato(String.valueOf(medio.getCantidadOperaciones()), fila,
+                            Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(porcentajeTexto(medio.getMonto(), totalSimulado), fila,
+                            Element.ALIGN_CENTER));
+                    fila++;
+                }
+                document.add(tabla);
+            }
+
+            if (vencimientos != null) {
+                agregarTituloSeccion(document, "PRODUCTOS PRÓXIMOS A VENCER (ESTADO AL MOMENTO DE GENERAR)");
+                agregarTarjetas(document, new String[][]{
+                    {"Vencen en " + vencimientos.getUmbral30Dias() + " días",
+                            String.valueOf(vencimientos.getProximos30Dias())},
+                    {"Vencen en " + vencimientos.getUmbral60Dias() + " días",
+                            String.valueOf(vencimientos.getProximos60Dias())},
+                    {"Vencen en " + vencimientos.getUmbral90Dias() + " días",
+                            String.valueOf(vencimientos.getProximos90Dias())},
+                    {"Lotes vencidos con stock", String.valueOf(vencimientos.getVencidosConStock())}
+                });
+                if (vencimientos.getUrgentes() != null && !vencimientos.getUrgentes().isEmpty()) {
+                    PdfPTable tabla = crearTabla(
+                        new String[]{"Producto", "Lote", "Vencimiento", "Días restantes", "Stock"},
+                        new float[]{2.8f, 1.2f, 1.3f, 1.4f, 1.0f},
+                        COLOR_PRIMARIO
+                    );
+                    int fila = 0;
+                    for (IndicadoresGerencialesResponse.VencimientoUrgente urgente : vencimientos.getUrgentes()) {
+                        tabla.addCell(celdaDato(texto(urgente.getProductoNombre(), "N/A"), fila,
+                                Element.ALIGN_LEFT));
+                        tabla.addCell(celdaDato(texto(urgente.getLote(), "—"), fila, Element.ALIGN_CENTER));
+                        tabla.addCell(celdaDato(fecha(urgente.getFechaVencimiento()), fila,
+                                Element.ALIGN_CENTER));
+                        tabla.addCell(celdaDato(String.valueOf(urgente.getDiasRestantes()), fila,
+                                Element.ALIGN_CENTER));
+                        tabla.addCell(celdaDato(String.valueOf(urgente.getStock()), fila, Element.ALIGN_CENTER));
+                        fila++;
+                    }
+                    document.add(tabla);
+                }
+            }
+
+            if (stockBajo != null) {
+                agregarTituloSeccion(document,
+                        "STOCK BAJO (ESTADO AL MOMENTO DE GENERAR) — " + stockBajo.getTotalProductos()
+                                + " productos en o bajo el mínimo");
+                if (stockBajo.getCriticos() != null && !stockBajo.getCriticos().isEmpty()) {
+                    PdfPTable tabla = crearTabla(
+                        new String[]{"Producto", "Stock", "Stock mínimo"},
+                        new float[]{4.2f, 1.5f, 1.8f},
+                        COLOR_SECUNDARIO
+                    );
+                    int fila = 0;
+                    for (IndicadoresGerencialesResponse.StockCritico critico : stockBajo.getCriticos()) {
+                        tabla.addCell(celdaDato(texto(critico.getProductoNombre(), "N/A"), fila,
+                                Element.ALIGN_LEFT));
+                        tabla.addCell(celdaDato(String.valueOf(critico.getStock()), fila, Element.ALIGN_CENTER));
+                        tabla.addCell(celdaDato(String.valueOf(critico.getStockMinimo()), fila,
+                                Element.ALIGN_CENTER));
+                        fila++;
+                    }
+                    document.add(tabla);
+                }
+            }
+
+            agregarTituloSeccion(document, "INDICADORES DE ROTACIÓN");
+            IndicadoresGerencialesResponse.RotacionIndicadores rotacion = panel.getRotacion();
+            if (rotacion == null || !rotacion.isDisponible()) {
+                document.add(new Paragraph(texto(rotacion == null ? null : rotacion.getMotivo(),
+                        "Indicadores de rotación no disponibles."), FUENTE_NORMAL));
+            } else {
+                PdfPTable tabla = crearTabla(
+                    new String[]{"Rotación", "Productos", "% productos", "Lotes", "% lotes"},
+                    new float[]{1.6f, 1.4f, 1.8f, 1.4f, 1.8f},
+                    COLOR_PRIMARIO
+                );
+                String[][] conteos = {
+                    {"Alta", String.valueOf(rotacion.getProductosAlta()),
+                            porcentajeDirectoTexto(rotacion.getPorcentajeProductosAlta()),
+                            String.valueOf(rotacion.getLotesAlta()),
+                            porcentajeDirectoTexto(rotacion.getPorcentajeLotesAlta())},
+                    {"Media", String.valueOf(rotacion.getProductosMedia()),
+                            porcentajeDirectoTexto(rotacion.getPorcentajeProductosMedia()),
+                            String.valueOf(rotacion.getLotesMedia()),
+                            porcentajeDirectoTexto(rotacion.getPorcentajeLotesMedia())},
+                    {"Baja", String.valueOf(rotacion.getProductosBaja()),
+                            porcentajeDirectoTexto(rotacion.getPorcentajeProductosBaja()),
+                            String.valueOf(rotacion.getLotesBaja()),
+                            porcentajeDirectoTexto(rotacion.getPorcentajeLotesBaja())}
+                };
+                int fila = 0;
+                for (String[] conteo : conteos) {
+                    tabla.addCell(crearCeldaRotacion(conteo[0]));
+                    tabla.addCell(celdaDato(conteo[1], fila, Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(conteo[2], fila, Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(conteo[3], fila, Element.ALIGN_CENTER));
+                    tabla.addCell(celdaDato(conteo[4], fila, Element.ALIGN_CENTER));
+                    fila++;
+                }
+                document.add(tabla);
+
+                if (rotacion.getMasDiasSinVentas() != null && !rotacion.getMasDiasSinVentas().isEmpty()) {
+                    agregarTituloSeccion(document, "PRODUCTOS CON MÁS DÍAS SIN VENTAS");
+                    PdfPTable tablaTop = crearTabla(
+                        new String[]{"Producto", "Lote", "Días sin ventas", "Rotación", "Última venta"},
+                        new float[]{3.0f, 1.2f, 1.5f, 1.3f, 1.8f},
+                        COLOR_SECUNDARIO
+                    );
+                    int filaTop = 0;
+                    for (IndicadoresGerencialesResponse.ItemMasDiasSinVentas item : rotacion.getMasDiasSinVentas()) {
+                        tablaTop.addCell(celdaDato(texto(item.getProductoNombre(), "N/A"), filaTop,
+                                Element.ALIGN_LEFT));
+                        tablaTop.addCell(celdaDato(texto(item.getLote(), "—"), filaTop, Element.ALIGN_CENTER));
+                        tablaTop.addCell(celdaDato(item.getDiasSinVentas() == null ? "—"
+                                : String.valueOf(item.getDiasSinVentas()), filaTop, Element.ALIGN_CENTER));
+                        tablaTop.addCell(crearCeldaRotacion(item.getRotacion()));
+                        tablaTop.addCell(celdaDato(fechaHora(item.getUltimaVenta()), filaTop,
+                                Element.ALIGN_CENTER));
+                        filaTop++;
+                    }
+                    document.add(tablaTop);
+                }
+            }
+
+            if (panel.isHayPagosSimulados() || panel.isFacturacionSimulada()) {
+                Paragraph nota = new Paragraph(
+                        "Nota: el sistema se encuentra en modo de prueba de facturación (RF33 simulado) "
+                                + "y/o se registraron pagos simulados (RF35) en el período. Los pagos "
+                                + "simulados se informan aparte y no suman a las ventas reales.",
+                        FUENTE_NORMAL);
+                nota.setSpacingBefore(10);
+                document.add(nota);
+            }
+
+            document.close();
+            return baos.toByteArray();
+        } catch (Exception e) {
+            DocumentException de = new DocumentException(
+                    "Error al generar PDF de indicadores gerenciales: " + e.getMessage());
             de.initCause(e);
             throw de;
         }

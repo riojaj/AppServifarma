@@ -42,6 +42,7 @@ public class ReporteServiceImpl implements ReporteService {
     private final MovimientoStockRepository movimientoStockRepository;
     private final DevolucionRepository devolucionRepository;
     private final UmbralesRotacionProvider umbralesRotacionProvider;
+    private final CalculoCostoYMermas calculoCostoYMermas;
 
 
     // ==============================
@@ -123,12 +124,11 @@ public class ReporteServiceImpl implements ReporteService {
                 inicioDateTime, finDateTime, Devolucion.Estado.aprobada);
         BigDecimal ingresosTotales = ingresosBrutos.subtract(devoluciones);
 
-        // 2. Calcular costo de ventas (suma de precio_compra_unitario * cantidad en detalle_ventas)
-        // y descontar el costo de las unidades devueltas en el período.
-        BigDecimal costoBruto = detalleVentaRepository.sumCostoCompraByFechaBetween(inicioDateTime, finDateTime);
-        BigDecimal costoDevuelto = devolucionRepository.sumCostoByPeriodo(
-                inicioDateTime, finDateTime, Devolucion.Estado.aprobada);
-        BigDecimal costoVentas = costoBruto.subtract(costoDevuelto);
+        // 2. Calcular costo de ventas: unidades vendidas x costo unitario del lote
+        // de origen (foto en detalle_ventas.precio_compra_unitario), menos el costo
+        // de las unidades devueltas. Cálculo compartido con el panel gerencial (RF38).
+        BigDecimal costoVentas = calculoCostoYMermas.costoVendidoNeto(
+                inicioDateTime, fechaFin.plusDays(1).atStartOfDay(), null);
 
         // 3. Calcular mermas (productos caducados o deteriorados en el período)
         BigDecimal mermas = calcularMermas(fechaInicio, fechaFin);
@@ -193,10 +193,8 @@ public class ReporteServiceImpl implements ReporteService {
                         inicioAnteriorDateTime, finAnteriorDateTime, Venta.EstadoVenta.completada)
                 .subtract(devolucionRepository.sumMontoByPeriodo(
                         inicioAnteriorDateTime, finAnteriorDateTime, Devolucion.Estado.aprobada));
-        BigDecimal costosAnterior = detalleVentaRepository.sumCostoCompraByFechaBetween(
-                        inicioAnteriorDateTime, finAnteriorDateTime)
-                .subtract(devolucionRepository.sumCostoByPeriodo(
-                        inicioAnteriorDateTime, finAnteriorDateTime, Devolucion.Estado.aprobada));
+        BigDecimal costosAnterior = calculoCostoYMermas.costoVendidoNeto(
+                inicioAnteriorDateTime, finAnterior.plusDays(1).atStartOfDay(), null);
         BigDecimal mermasAnterior = calcularMermas(inicioAnterior, finAnterior);
         BigDecimal margenBrutoAnterior = ingresosAnterior.subtract(costosAnterior);
         BigDecimal margenNetoAnterior = margenBrutoAnterior.subtract(mermasAnterior);
@@ -303,42 +301,8 @@ public class ReporteServiceImpl implements ReporteService {
      * Calcula el total de mermas (pérdidas por caducidad y deterioro) en el período.
      */
     private BigDecimal calcularMermas(LocalDate fechaInicio, LocalDate fechaFin) {
-        BigDecimal totalMermas = BigDecimal.ZERO;
-
-        // 1. Mermas registradas en movimientos_stock (tipo 'merma')
-        LocalDateTime inicioDateTime = fechaInicio.atStartOfDay();
-        LocalDateTime finDateTime = fechaFin.atTime(23, 59, 59);
-
-        // Obtener sumatoria de mermas de movimientos_stock
-        // Nota: Necesitamos un método en MovimientoStockRepository para sumar por tipo y fecha
-        // Si no existe, podemos implementar una consulta directa o usar un método existente.
-        // Usaremos un método asumido: sumCantidadByTipoMovimientoAndFechaBetween
-        // (debe devolver el costo unitario * cantidad de las mermas)
-        // Como no lo tenemos definido, lo calculamos manualmente.
-        List<MovimientoStock> movimientosMerma = movimientoStockRepository
-                .findByTipoMovimientoAndFechaBetween(MovimientoStock.TipoMovimiento.merma, inicioDateTime, finDateTime);
-
-        for (MovimientoStock m : movimientosMerma) {
-            if (m.getCostoUnitario() != null) {
-                totalMermas = totalMermas.add(m.getCostoUnitario().multiply(BigDecimal.valueOf(m.getCantidad())));
-            } else {
-                // Si no tiene costo unitario, usamos el precio de compra del lote
-                Lote lote = m.getLote();
-                if (lote != null) {
-                    totalMermas = totalMermas.add(lote.getPrecioCompra().multiply(BigDecimal.valueOf(m.getCantidad())));
-                }
-            }
-        }
-
-        // 2. Productos que caducaron en el período (lotes marcados como vencidos)
-        List<Lote> lotesVencidos = loteRepository.findByFechaVencimientoBetweenAndEstado(
-                fechaInicio, fechaFin, Lote.EstadoLote.vencido);
-
-        for (Lote lote : lotesVencidos) {
-            totalMermas = totalMermas.add(lote.getPrecioCompra().multiply(BigDecimal.valueOf(lote.getCantidad())));
-        }
-
-        return totalMermas;
+        return calculoCostoYMermas.mermas(fechaInicio.atStartOfDay(),
+                fechaFin.plusDays(1).atStartOfDay(), null);
     }
 
     /**

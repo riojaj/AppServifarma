@@ -1,7 +1,9 @@
 package com.example.proyecto.app.repository;
 
 import com.example.proyecto.app.entity.Lote;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -181,6 +183,28 @@ public interface LoteRepository extends JpaRepository<Lote, Integer> {
            "ORDER BY l.fechaVencimiento ASC, l.id ASC")
     List<Object[]> findLotesVencidosConStock(@Param("hoy") LocalDate hoy);
 
+    @Query("SELECT SUM(CASE WHEN l.fechaVencimiento < :hoy THEN 1 ELSE 0 END) AS vencidos, " +
+            "SUM(CASE WHEN l.fechaVencimiento >= :hoy AND l.fechaVencimiento <= :limite30 THEN 1 ELSE 0 END) AS proximos30, " +
+            "SUM(CASE WHEN l.fechaVencimiento >= :hoy AND l.fechaVencimiento <= :limite60 THEN 1 ELSE 0 END) AS proximos60, " +
+            "SUM(CASE WHEN l.fechaVencimiento >= :hoy AND l.fechaVencimiento <= :limite90 THEN 1 ELSE 0 END) AS proximos90 " +
+            "FROM Lote l WHERE l.cantidad > 0")
+    com.example.proyecto.app.dto.projection.ConteosVencimientoProjection conteosVencimientoGerencial(
+            @Param("hoy") LocalDate hoy, @Param("limite30") LocalDate limite30,
+            @Param("limite60") LocalDate limite60, @Param("limite90") LocalDate limite90);
+
+    @Query(value = "SELECT l.id, l.lote, p.id, p.nombre, l.cantidad, l.fecha_vencimiento " +
+            "FROM lotes l JOIN productos p ON p.id = l.producto_id " +
+            "WHERE l.cantidad > 0 AND l.fecha_vencimiento <= :limiteMaximo " +
+            "ORDER BY l.fecha_vencimiento ASC, l.id ASC LIMIT 10", nativeQuery = true)
+    List<Object[]> findTop10UrgentesGerencial(@Param("limiteMaximo") LocalDate limiteMaximo);
+
+    @Query("SELECT COALESCE(SUM(l.precioCompra * l.cantidad), 0) FROM Lote l " +
+            "WHERE l.fechaVencimiento >= :inicio AND l.fechaVencimiento < :fin AND l.estado = :estado " +
+            "AND (:categoriaId IS NULL OR l.producto.categoria.id = :categoriaId)")
+    BigDecimal sumCostoLotesVencidosSemio(@Param("inicio") LocalDate inicio, @Param("fin") LocalDate fin,
+                                          @Param("estado") Lote.EstadoLote estado,
+                                          @Param("categoriaId") Integer categoriaId);
+
     /**
      * Obtiene lotes activos que tienen una cantidad específica (ej. 0 para agotados).
      */
@@ -192,4 +216,17 @@ public interface LoteRepository extends JpaRepository<Lote, Integer> {
     List<Lote> findByEstadoAndCantidadGreaterThan(Lote.EstadoLote estado, int cantidad);
     
     List<Lote> findByProductoId(Integer productoId);
+
+    /**
+     * RF36: lotes con stock disponible de un producto ordenados por FEFO.
+     */
+    List<Lote> findByProductoIdAndEstadoAndCantidadGreaterThanOrderByFechaVencimientoAsc(
+            Integer productoId, Lote.EstadoLote estado, int cantidad);
+
+    /**
+     * RF36: bloquea la fila del lote para actualizar su stock de forma segura.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM Lote l WHERE l.id = :id")
+    Optional<Lote> findByIdForUpdate(@Param("id") Integer id);
 }

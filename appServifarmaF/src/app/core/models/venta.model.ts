@@ -1,3 +1,5 @@
+import { PickingLinea } from './ubicacion.model';
+
 export interface Venta {
   id?: number;
   fecha: string;
@@ -11,6 +13,7 @@ export interface Venta {
   usuarioNombre?: string;
   clienteNombre?: string;
   detalles?: DetalleVenta[];
+  planUbicaciones?: PickingLinea[];
   createdAt?: string;
 }
 

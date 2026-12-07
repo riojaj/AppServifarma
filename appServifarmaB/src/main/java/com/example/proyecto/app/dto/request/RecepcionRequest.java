@@ -26,5 +26,11 @@ public class RecepcionRequest {
         /** Opcional: si la línea no traía fecha de vencimiento (órdenes antiguas). */
         private LocalDate fechaVencimiento;
         private BigDecimal precioVenta;
+
+        /** RF36: ubicación de destino cuando no se detalla una distribución. */
+        private Integer ubicacionId;
+
+        /** RF36: reparto opcional de las unidades recibidas entre ubicaciones. */
+        private List<UbicacionCantidad> distribucion;
     }
 }

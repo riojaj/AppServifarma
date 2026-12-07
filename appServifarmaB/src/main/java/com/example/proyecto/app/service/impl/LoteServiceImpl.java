@@ -25,6 +25,7 @@ import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.repository.MovimientoStockRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.LoteService;
+import com.example.proyecto.app.service.LoteStockService;
 import com.example.proyecto.app.service.OrdenCompraService;
 import com.example.proyecto.app.util.FechaUtils;
 import com.example.proyecto.app.util.SecurityUtils;
@@ -54,6 +55,7 @@ public class LoteServiceImpl implements LoteService {
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final SecurityUtils securityUtils;
     private final OrdenCompraService ordenCompraService;
+    private final LoteStockService loteStockService;
 
     // ==============================
     // OPERACIONES CRUD BÁSICAS
@@ -169,6 +171,7 @@ public class LoteServiceImpl implements LoteService {
                 .estado(Lote.EstadoLote.activo)
                 .build();
         Lote guardado = loteRepository.save(lote);
+        loteStockService.asegurarSaldoInicial(guardado.getId());
 
         Usuario usuario = securityUtils.getUsuarioAutenticado();
         movimientoStockRepository.save(MovimientoStock.builder()
@@ -235,12 +238,23 @@ public class LoteServiceImpl implements LoteService {
             throw new DuplicadoException("Ya existe un lote con el número: " + request.getLote());
         }
 
-        // 6. Actualizar datos
+        // 6. Actualizar datos. La cantidad se sincroniza vía LoteStockService
+        // para mantener coherente el desglose por ubicación (RF36).
+        int cantidadAnterior = lote.getCantidad();
+        int cantidadSolicitada = request.getCantidad() != null
+                ? request.getCantidad() : cantidadAnterior;
         loteMapper.updateEntity(lote, request);
+        lote.setCantidad(cantidadAnterior);
         lote.setProducto(producto);
         lote.setProveedor(proveedor);
 
         Lote updated = loteRepository.save(lote);
+        int delta = cantidadSolicitada - cantidadAnterior;
+        if (delta > 0) {
+            loteStockService.ingresar(updated.getId(), null, delta, "Actualización de lote");
+        } else if (delta < 0) {
+            loteStockService.retirarDesdeDisponibles(updated.getId(), -delta, "Actualización de lote");
+        }
         log.info("Lote actualizado: {}", updated.getLote());
 
         // 7. REGISTRAR EVENTO DE AUDITORÍA (RF34)
@@ -392,6 +406,13 @@ public class LoteServiceImpl implements LoteService {
     @Transactional
     public void ajustarStock(Integer loteId, Integer cantidad, Integer usuarioId, String tipoMovimiento,
             String observacion) {
+        ajustarStock(loteId, cantidad, usuarioId, tipoMovimiento, observacion, null);
+    }
+
+    @Override
+    @Transactional
+    public void ajustarStock(Integer loteId, Integer cantidad, Integer usuarioId, String tipoMovimiento,
+            String observacion, Integer ubicacionId) {
         if (cantidad == 0) {
             throw new ParametroInvalidoException("La cantidad de ajuste no puede ser cero.");
         }
@@ -400,37 +421,54 @@ public class LoteServiceImpl implements LoteService {
             throw new ParametroInvalidoException("Debe proporcionar una observación para el ajuste de stock.");
         }
 
+        boolean esMerma = "merma".equalsIgnoreCase(tipoMovimiento);
+        if (esMerma && cantidad > 0) {
+            throw new ParametroInvalidoException("Las mermas solo pueden reducir el stock (cantidad negativa).");
+        }
+
         Lote lote = loteRepository.findById(loteId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lote con ID " + loteId + " no encontrado."));
-
-        int nuevaCantidad = lote.getCantidad() + cantidad;
-
-        if (nuevaCantidad < 0) {
-            throw new ParametroInvalidoException("El ajuste resultaría en stock negativo. Stock actual: "
-                    + lote.getCantidad() + ", ajuste: " + cantidad);
-        }
 
         int cantidadAnterior = lote.getCantidad();
         String nombreProducto = lote.getProducto().getNombre();
         String numeroLote = lote.getLote();
 
-        lote.setCantidad(nuevaCantidad);
-        loteRepository.save(lote);
+        // RF36: la cantidad del lote y su desglose por ubicación se actualizan
+        // en un único punto (LoteStockService).
+        if (cantidad > 0) {
+            loteStockService.ingresar(loteId, ubicacionId, cantidad, observacion);
+        } else {
+            Integer ubicacionRetiro = ubicacionId;
+            if (ubicacionRetiro == null) {
+                var distribucion = loteStockService.obtenerDistribucion(loteId);
+                if (distribucion.isEmpty()) {
+                    loteStockService.asegurarSaldoInicial(loteId);
+                    distribucion = loteStockService.obtenerDistribucion(loteId);
+                }
+                if (distribucion.size() > 1) {
+                    throw new ParametroInvalidoException(
+                            "El lote está repartido en varias ubicaciones. Indique la ubicación "
+                            + "desde la que se retira el stock.");
+                }
+                if (!distribucion.isEmpty()) {
+                    ubicacionRetiro = distribucion.get(0).getUbicacionId();
+                }
+            }
+            if (ubicacionRetiro != null) {
+                loteStockService.retirar(loteId, ubicacionRetiro, -cantidad, observacion);
+            } else {
+                loteStockService.retirarDesdeDisponibles(loteId, -cantidad, observacion);
+            }
+        }
+
+        int nuevaCantidad = cantidadAnterior + cantidad;
 
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario con ID " + usuarioId + " no encontrado."));
 
-        com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento tipo;
-        boolean esMerma = "merma".equalsIgnoreCase(tipoMovimiento);
-
-        if (esMerma) {
-            tipo = com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento.merma;
-            if (cantidad > 0) {
-                throw new ParametroInvalidoException("Las mermas solo pueden reducir el stock (cantidad negativa).");
-            }
-        } else {
-            tipo = com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento.ajuste;
-        }
+        com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento tipo = esMerma
+                ? com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento.merma
+                : com.example.proyecto.app.entity.MovimientoStock.TipoMovimiento.ajuste;
 
         com.example.proyecto.app.entity.MovimientoStock movimiento = com.example.proyecto.app.entity.MovimientoStock
                 .builder().lote(lote).usuario(usuario).tipoMovimiento(tipo).cantidad(Math.abs(cantidad))
@@ -443,12 +481,6 @@ public class LoteServiceImpl implements LoteService {
 
         log.info("Ajuste de stock realizado en lote ID: {}. Tipo: {}, Cantidad ajustada: {}, Nueva cantidad: {}",
                 loteId, tipoMovimiento, cantidad, nuevaCantidad);
-
-        if (nuevaCantidad == 0 && lote.getEstado() == Lote.EstadoLote.activo) {
-            lote.setEstado(Lote.EstadoLote.agotado);
-            loteRepository.save(lote);
-            log.info("Lote ID: {} actualizado a estado 'agotado' tras ajuste", loteId);
-        }
 
         try {
             auditoriaRegistroService.registrar(

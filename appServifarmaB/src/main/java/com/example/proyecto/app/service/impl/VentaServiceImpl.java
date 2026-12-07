@@ -7,6 +7,8 @@ import com.example.proyecto.app.dto.response.CobroPagoResponse;
 import com.example.proyecto.app.dto.response.ComprobanteResponse;
 import com.example.proyecto.app.dto.response.ComprobanteResumenResponse;
 import com.example.proyecto.app.dto.response.DetalleVentaResponse;
+import com.example.proyecto.app.dto.response.PickingLineaResponse;
+import com.example.proyecto.app.dto.response.PickingPlanResponse;
 import com.example.proyecto.app.dto.response.VentaResponse;
 import com.example.proyecto.app.entity.*;
 import com.example.proyecto.app.exception.*;
@@ -17,6 +19,7 @@ import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.ComprobanteEmisionService;
 import com.example.proyecto.app.service.InventarioService;
 import com.example.proyecto.app.service.PasarelaPagoService;
+import com.example.proyecto.app.service.PickingService;
 import com.example.proyecto.app.service.VentaPagoService;
 import com.example.proyecto.app.service.VentaService;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +54,10 @@ public class VentaServiceImpl implements VentaService {
     private final PasarelaPagoService pasarelaPagoService;
     private final VentaPagoService ventaPagoService;
     private final ComprobanteEmisionService comprobanteEmisionService;
+    private final PickingService pickingService;
+    private final LoteRepository loteRepository;
+    private final UbicacionRepository ubicacionRepository;
+    private final DetalleVentaUbicacionRepository detalleVentaUbicacionRepository;
 
     // ==============================
     // OPERACIÓN PRINCIPAL: REGISTRAR VENTA
@@ -118,16 +125,23 @@ public class VentaServiceImpl implements VentaService {
             Producto producto = productoRepository.findById(detalleReq.getProductoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto con ID " + detalleReq.getProductoId() + " no encontrado."));
 
-            // Obtener lote FEFO para el producto
-            Lote lote = inventarioService.obtenerLoteFEFO(producto.getId());
-
-            // Validar cantidad solicitada contra el stock del lote
-            if (lote.getCantidad() < detalleReq.getCantidad()) {
+            // Planificar picking FEFO por ubicación (RF36) y validar stock
+            PickingPlanResponse plan = pickingService.planificar(
+                    producto.getId(), detalleReq.getCantidad());
+            if (!Boolean.TRUE.equals(plan.getSuficiente())
+                    || plan.getLineas() == null || plan.getLineas().isEmpty()) {
                 throw new StockInsuficienteException(
                         "Stock insuficiente para el producto: " + producto.getNombre() +
-                        ". Disponible en lote FEFO: " + lote.getCantidad() + ", solicitado: " + detalleReq.getCantidad()
+                        ". Disponible: " + plan.getCantidadDisponible()
+                        + ", solicitado: " + detalleReq.getCantidad()
                 );
             }
+
+            // El detalle referencia el lote principal (primera asignación FEFO);
+            // la trazabilidad completa por ubicación se guarda aparte.
+            Lote lote = loteRepository.findById(plan.getLineas().get(0).getLoteId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Lote no encontrado con ID: " + plan.getLineas().get(0).getLoteId()));
 
             // Calcular subtotal
             BigDecimal subtotal = lote.getPrecioVenta().multiply(BigDecimal.valueOf(detalleReq.getCantidad()));
@@ -156,14 +170,22 @@ public class VentaServiceImpl implements VentaService {
         savedVenta.setTotal(totalVenta);
         Venta ventaFinal = ventaRepository.save(savedVenta);
 
-        // 9. Descontar el stock de cada lote y registrar movimientos
+        // 9. Descontar el stock aplicando FEFO por lote y prioridad por
+        // ubicación (RF36), guardando la trazabilidad de cada asignación.
+        List<PickingLineaResponse> planUbicaciones = new ArrayList<>();
         for (DetalleVenta detalle : detallesGuardados) {
-            inventarioService.descontarStock(
-                    detalle.getLote().getId(),
-                    detalle.getCantidad(),
-                    request.getUsuarioId(),
-                    ventaFinal.getId()
-            );
+            Integer productoId = detalle.getLote().getProducto().getId();
+            List<PickingLineaResponse> lineas = pickingService.descontarFEFO(
+                    productoId, detalle.getCantidad(), "Venta ID: " + ventaFinal.getId());
+            for (PickingLineaResponse linea : lineas) {
+                detalleVentaUbicacionRepository.save(DetalleVentaUbicacion.builder()
+                        .detalleVenta(detalle)
+                        .lote(loteRepository.getReferenceById(linea.getLoteId()))
+                        .ubicacion(ubicacionRepository.getReferenceById(linea.getUbicacionId()))
+                        .cantidad(linea.getCantidad())
+                        .build());
+                planUbicaciones.add(linea);
+            }
         }
 
         // 10. Registrar los pagos de la venta (RF35)
@@ -216,6 +238,7 @@ public class VentaServiceImpl implements VentaService {
                 .estado(comprobante.getEstado())
                 .estadoEnvio(comprobante.getEstadoEnvio())
                 .build());
+        respuesta.setPlanUbicaciones(planUbicaciones);
         return respuesta;
     }
 

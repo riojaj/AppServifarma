@@ -146,7 +146,7 @@
         <div class="table-responsive">
           <table class="table align-middle">
             <thead class="table-light">
-              <tr><th>Producto</th><th>Lote</th><th>Vencimiento</th><th>Solicitado</th><th>Recibido</th><th>Pendiente</th><th style="width:130px">Precio venta</th><th style="width:140px">Recibir ahora</th></tr>
+              <tr><th>Producto</th><th>Lote</th><th>Vencimiento</th><th>Solicitado</th><th>Recibido</th><th>Pendiente</th><th style="width:130px">Precio venta</th><th style="width:140px">Recibir ahora</th><th style="min-width:280px">Ubicación</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let d of compraSeleccionada.detalles">
@@ -166,7 +166,63 @@
                 </td>
                 <td>
                   <input type="number" min="0" [max]="d.pendiente || 0" class="form-control form-control-sm"
-                         [(ngModel)]="recepcionCantidades[d.id]" [disabled]="(d.pendiente||0)<=0">
+                         [(ngModel)]="recepcionCantidades[d.id]" (input)="onCantidadRecibidaChange(d)" [disabled]="(d.pendiente||0)<=0">
+                </td>
+                <td>
+                  <ng-container *ngIf="(recepcionCantidades[d.id] || 0) > 0; else sinUbicacionRecepcion">
+                    <span class="badge badge-frio-recep mb-1" *ngIf="esCadenaFrioProducto(d.productoId)">
+                      <i class="bi bi-snow2 me-1"></i>Cadena de frío · solo REFRIGERADO
+                    </span>
+                    <div class="text-danger small mb-1" *ngIf="!ubicacionesActivas.length">
+                      Sin ubicaciones activas: créalas en Gestión de ubicaciones.
+                    </div>
+                    <ng-container *ngIf="!recepcionRepartoActivo[d.id]">
+                      <select class="form-select form-select-sm" [(ngModel)]="recepcionUbicaciones[d.id]"
+                              [class.is-invalid]="!distribucionValida(d)">
+                        <option [ngValue]="null">Seleccionar ubicación...</option>
+                        <option *ngFor="let u of ubicacionesPermitidasParaProducto(d.productoId)" [ngValue]="u.id">
+                          {{ u.codigo }} · {{ u.nombre }} ({{ u.tipo }}){{ u.esDefecto ? ' · por defecto' : '' }}
+                        </option>
+                      </select>
+                      <button type="button" class="btn btn-link btn-sm p-0 mt-1" (click)="alternarReparto(d)">
+                        <i class="bi bi-bezier me-1"></i>Repartir entre ubicaciones
+                      </button>
+                    </ng-container>
+                    <ng-container *ngIf="recepcionRepartoActivo[d.id]">
+                      <div class="recep-reparto-fila" *ngFor="let fila of recepcionDistribuciones[d.id]; let fi = index">
+                        <select class="form-select form-select-sm" [(ngModel)]="fila.ubicacionId">
+                          <option [ngValue]="0">Seleccionar...</option>
+                          <option *ngFor="let u of ubicacionesPermitidasParaProducto(d.productoId)" [ngValue]="u.id">
+                            {{ u.codigo }} · {{ u.nombre }} ({{ u.tipo }})
+                          </option>
+                        </select>
+                        <input type="number" min="0" step="1" class="form-control form-control-sm recep-cantidad"
+                               [(ngModel)]="fila.cantidad">
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="Quitar"
+                                (click)="quitarFilaReparto(d, fi)" [disabled]="(recepcionDistribuciones[d.id] || []).length <= 1">
+                          <i class="bi bi-trash"></i>
+                        </button>
+                      </div>
+                      <div class="d-flex justify-content-between align-items-center mt-1">
+                        <button type="button" class="btn btn-outline-primary btn-sm" (click)="agregarFilaReparto(d)">
+                          <i class="bi bi-plus-lg me-1"></i>Agregar ubicación
+                        </button>
+                        <span class="small fw-semibold"
+                              [ngClass]="sumaCuadra(d) ? 'text-success' : 'text-danger'">
+                          Suma: {{ sumaDistribucion(d.id) }} / {{ recepcionCantidades[d.id] || 0 }}
+                        </span>
+                      </div>
+                      <div class="text-danger small mt-1" *ngIf="!sumaCuadra(d)">
+                        La suma debe ser igual a la cantidad recibida.
+                      </div>
+                      <button type="button" class="btn btn-link btn-sm p-0 mt-1" (click)="alternarReparto(d)">
+                        Usar una sola ubicación
+                      </button>
+                    </ng-container>
+                  </ng-container>
+                  <ng-template #sinUbicacionRecepcion>
+                    <span class="text-muted small">Ingresa una cantidad para elegir ubicación.</span>
+                  </ng-template>
                 </td>
               </tr>
             </tbody>
@@ -174,7 +230,7 @@
         </div>
         <div class="d-flex justify-content-end gap-2 mt-3">
           <button class="btn btn-outline-secondary" (click)="cerrarRecepcion()">Cancelar</button>
-          <button class="btn btn-success" (click)="recepcionar()" [disabled]="guardando">
+          <button class="btn btn-success" (click)="recepcionar()" [disabled]="guardando || hayErroresRecepcion()">
             <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
             <i *ngIf="!guardando" class="bi bi-check2-circle me-1"></i>Confirmar recepción
           </button>

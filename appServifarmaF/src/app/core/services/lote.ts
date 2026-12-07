@@ -10,6 +10,7 @@ export interface AjusteStockRequest {
   cantidad: number;
   tipoMovimiento: 'ajuste' | 'merma';
   observacion: string;
+  ubicacionId?: number | null;
 }
 
 export interface AjusteIngresoLoteRequest {

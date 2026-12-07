@@ -9,7 +9,9 @@ import { ClienteService } from '../../../core/services/cliente';
 import { ReniecService, ReniecResponse } from '../../../core/services/reniec';
 import { AuthService } from '../../../core/auth';
 import { CajaService } from '../../../core/services/caja';
+import { UbicacionService } from '../../../core/services/ubicacion';
 import { Venta, VentaRequest, DetalleVentaRequest, CobroPago, PagoVentaRequest, MedioPago } from '../../../core/models/venta.model';
+import { PickingLinea, PickingPlan } from '../../../core/models/ubicacion.model';
 import { Producto } from '../../../core/models/producto.model';
 import { Cliente } from '../../../core/models/cliente.model';
 import { environment } from '../../../../environments/environment';
@@ -66,6 +68,9 @@ export class ListarComponent implements OnInit {
   productos: Producto[] = [];
   clientes: Cliente[] = [];
   carrito: { productoId: number, nombre: string, cantidad: number, precio: number }[] = [];
+  planesSugeridos: Record<number, PickingPlan | null> = {};
+  cargandoPlanes: Record<number, boolean> = {};
+  planesSugeridosSnapshot: PickingLinea[] = [];
   total: number = 0;
   cantidadProducto: number = 1;
   enviandoRegistro: boolean = false;
@@ -127,6 +132,7 @@ export class ListarComponent implements OnInit {
     private clienteService: ClienteService,
     private reniecService: ReniecService,
     private cajaService: CajaService,
+    private ubicacionService: UbicacionService,
     private authService: AuthService,
     private fb: FormBuilder,
     private router: Router,
@@ -253,6 +259,9 @@ export class ListarComponent implements OnInit {
     if (this.modalRegistroAbierto) return;
     this.formRegistro.reset({ medioPago: '' });
     this.carrito = [];
+    this.planesSugeridos = {};
+    this.cargandoPlanes = {};
+    this.planesSugeridosSnapshot = [];
     this.total = 0;
     this.cantidadProducto = 1;
     this.errorRegistro = '';
@@ -506,17 +515,20 @@ export class ListarComponent implements OnInit {
 
     const cantidad = this.cantidadProducto || 1;
     const existente = this.carrito.find(item => item.productoId === producto.id!);
+    let itemCarrito = existente;
     if (existente) {
       existente.cantidad += cantidad;
     } else {
-      this.carrito.push({
+      itemCarrito = {
         productoId: producto.id!,
         nombre: producto.nombre,
         cantidad: cantidad,
         precio: producto.precioVentaActual || 0
-      });
+      };
+      this.carrito.push(itemCarrito);
     }
     this.calcularTotal();
+    if (itemCarrito) this.consultarPlanSugerido(itemCarrito.productoId, itemCarrito.cantidad);
     this.cerrarModalProductos();
     this.cantidadProducto = 1;
     this.agregandoProducto = false;
@@ -524,9 +536,99 @@ export class ListarComponent implements OnInit {
   }
 
   eliminarDelCarrito(index: number): void {
+    const eliminado = this.carrito[index];
     this.carrito.splice(index, 1);
+    if (eliminado) {
+      delete this.planesSugeridos[eliminado.productoId];
+      delete this.cargandoPlanes[eliminado.productoId];
+    }
     this.calcularTotal();
     this.cdr.detectChanges();
+  }
+
+  // ======== PLAN DE PICKING SUGERIDO (RF36) ========
+  consultarPlanSugerido(productoId: number, cantidad: number): void {
+    const total = Math.trunc(Number(cantidad) || 0);
+    if (!productoId || total <= 0) return;
+    this.cargandoPlanes[productoId] = true;
+    this.cdr.detectChanges();
+    this.ubicacionService.planificarPicking(productoId, total).subscribe({
+      next: (plan) => {
+        this.planesSugeridos[productoId] = plan;
+        this.cargandoPlanes[productoId] = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.planesSugeridos[productoId] = null;
+        this.cargandoPlanes[productoId] = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  planSugeridoDe(item: { productoId: number }): PickingPlan | null | undefined {
+    return this.planesSugeridos[item.productoId];
+  }
+
+  cargandoPlanDe(item: { productoId: number }): boolean {
+    return !!this.cargandoPlanes[item.productoId];
+  }
+
+  vencimientoMesAnio(fecha?: string | null): string {
+    if (!fecha) return 'sin vencimiento';
+    const d = new Date(fecha);
+    if (isNaN(d.getTime())) return String(fecha);
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    return `${mes}/${d.getFullYear()}`;
+  }
+
+  textoPlanLinea(linea: PickingLinea): string {
+    return `Tomar ${linea.cantidad} de ${linea.ubicacionCodigo}, lote ${linea.loteNumero}, vence ${this.vencimientoMesAnio(linea.fechaVencimiento)}`;
+  }
+
+  private capturarSnapshotSugerido(): PickingLinea[] {
+    const lineas: PickingLinea[] = [];
+    for (const item of this.carrito) {
+      const plan = this.planesSugeridos[item.productoId];
+      if (plan?.lineas?.length) lineas.push(...plan.lineas);
+    }
+    return lineas;
+  }
+
+  planDifiereDelSugerido(venta: Venta | null | undefined): boolean {
+    if (!venta?.planUbicaciones?.length || !this.planesSugeridosSnapshot.length) return false;
+    const clave = (l: PickingLinea) => `${l.productoId}|${l.loteId}|${l.ubicacionId}|${l.cantidad}`;
+    const sugerido = this.planesSugeridosSnapshot.map(clave).sort().join(';');
+    const final = venta.planUbicaciones.map(clave).sort().join(';');
+    return sugerido !== final;
+  }
+
+  private escaparHtml(valor: string): string {
+    return String(valor)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  private resumenSugeridoHtml(): string {
+    const partes: string[] = [];
+    for (const item of this.carrito) {
+      const plan = this.planesSugeridos[item.productoId];
+      if (!plan) continue;
+      if (!plan.suficiente) {
+        partes.push(
+          `<div style="text-align:left;margin-top:4px;"><strong>${this.escaparHtml(item.nombre)}:</strong> ` +
+          `<span style="color:#b45309;">stock insuficiente en ubicaciones (disponible: ${plan.cantidadDisponible})</span></div>`
+        );
+      } else if (plan.lineas?.length) {
+        const detalle = plan.lineas.map(l => this.escaparHtml(this.textoPlanLinea(l))).join('<br>');
+        partes.push(
+          `<div style="text-align:left;margin-top:4px;"><strong>${this.escaparHtml(item.nombre)}:</strong><br>${detalle}</div>`
+        );
+      }
+    }
+    return partes.length ? `<div style="margin-top:8px;">${partes.join('')}</div>` : '';
   }
 
   calcularTotal(): void {
@@ -949,7 +1051,7 @@ export class ListarComponent implements OnInit {
 
     Swal.fire({
       title: '¿Confirmar venta?',
-      text: `Total: S/ ${this.total.toFixed(2)}`,
+      html: `<p style="margin:0;">Total: S/ ${this.total.toFixed(2)}</p>${this.resumenSugeridoHtml()}`,
       icon: 'question',
       showCancelButton: true,
       confirmButtonColor: '#0d9488',
@@ -967,6 +1069,7 @@ export class ListarComponent implements OnInit {
       const documentoNumero = this.dniBusqueda.trim();
 
       const continuarRegistro = (clienteId?: number) => {
+        this.planesSugeridosSnapshot = this.capturarSnapshotSugerido();
         const detalles: DetalleVentaRequest[] = this.carrito.map(item => ({
           productoId: item.productoId,
           cantidad: item.cantidad
@@ -1101,6 +1204,9 @@ export class ListarComponent implements OnInit {
     this.enviandoCorreo = false;
     this.generandoPDF = false;
     this.cargandoDetalles = false; // ✅ Resetear
+    this.planesSugeridos = {};
+    this.cargandoPlanes = {};
+    this.planesSugeridosSnapshot = [];
     this.cdr.detectChanges();
   }
 
@@ -1110,6 +1216,9 @@ export class ListarComponent implements OnInit {
     this.enviandoCorreo = false;
     this.generandoPDF = false;
     this.cargandoDetalles = false; // ✅ Resetear
+    this.planesSugeridos = {};
+    this.cargandoPlanes = {};
+    this.planesSugeridosSnapshot = [];
     this.cdr.detectChanges();
   }
 
@@ -1411,6 +1520,22 @@ export class ListarComponent implements OnInit {
     this.cargandoPagos = false;
 
     if (venta.id) {
+      if (!venta.detalles?.length || !venta.planUbicaciones?.length) {
+        const ventaId = venta.id;
+        this.ventaService.obtener(ventaId).subscribe({
+          next: (completa) => {
+            if (this.ventaSeleccionada?.id !== ventaId) return;
+            this.ventaSeleccionada = {
+              ...venta,
+              ...completa,
+              detalles: completa.detalles?.length ? completa.detalles : venta.detalles,
+              planUbicaciones: completa.planUbicaciones?.length ? completa.planUbicaciones : venta.planUbicaciones
+            };
+            this.cdr.detectChanges();
+          },
+          error: () => undefined
+        });
+      }
       this.cargandoPagos = true;
       this.pasarelaPagoService.listarPorVenta(venta.id).subscribe({
         next: (pagos) => {
