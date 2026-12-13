@@ -18,6 +18,7 @@ import com.example.proyecto.app.repository.ProductoRepository;
 import com.example.proyecto.app.repository.ProveedorRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
+import com.example.proyecto.app.service.LoteStockService;
 import com.example.proyecto.app.service.OrdenCompraService;
 import com.example.proyecto.app.service.impl.LoteServiceImpl;
 import com.example.proyecto.app.util.SecurityUtils;
@@ -56,6 +57,7 @@ class LoteServiceImplIngresoUnificadoTest {
     @Mock AuditoriaRegistroService auditoriaRegistroService;
     @Mock SecurityUtils securityUtils;
     @Mock OrdenCompraService ordenCompraService;
+    @Mock LoteStockService loteStockService;
 
     @InjectMocks LoteServiceImpl service;
 

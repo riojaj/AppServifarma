@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * RF31: registro de compras y recepción de lotes.
@@ -50,6 +51,18 @@ public class CompraController {
     public ResponseEntity<OrdenCompraResponse> recepcionar(@PathVariable Integer id,
                                                            @Valid @RequestBody RecepcionRequest request) {
         return ResponseEntity.ok(ordenCompraService.recepcionar(id, request));
+    }
+
+    /** Vista previa de la siguiente factura automática (el campo no es editable). */
+    @GetMapping("/siguiente-factura")
+    public ResponseEntity<Map<String, String>> siguienteFactura() {
+        return ResponseEntity.ok(Map.of("numeroFactura", ordenCompraService.siguienteNumeroFactura()));
+    }
+
+    /** Vista previa del siguiente código de lote automático (el campo no es editable). */
+    @GetMapping("/siguiente-codigo-lote")
+    public ResponseEntity<Map<String, String>> siguienteCodigoLote() {
+        return ResponseEntity.ok(Map.of("codigoLote", ordenCompraService.siguienteCodigoLote()));
     }
 
     /** Umbral de meses de vigencia (parametros_sistema) para las alertas del frontend. */

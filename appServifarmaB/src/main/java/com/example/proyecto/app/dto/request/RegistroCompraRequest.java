@@ -16,7 +16,10 @@ public class RegistroCompraRequest {
 
     private Integer proveedorId;
 
-    /** Número de factura o guía de remisión (opcional, pero único por proveedor si viene). */
+    /**
+     * Número de factura o guía de remisión (opcional, pero único por proveedor si viene).
+     * Si viene vacío, el sistema genera automáticamente uno con formato F001-########.
+     */
     private String numeroFactura;
 
     private String notas;
@@ -28,7 +31,10 @@ public class RegistroCompraRequest {
         private Integer productoId;
         /** Unidades compradas (pueden recibirse en varias entregas). */
         private Integer cantidad;
-        /** Código del lote que ingresa. */
+        /**
+         * Código del lote que ingresa. En Gestión de Compras es automático y no
+         * editable (estándar LOTE-año-secuencia); si viene vacío se genera al guardar.
+         */
         private String lote;
         private LocalDate fechaVencimiento;
         private BigDecimal costoUnitario;

@@ -17,6 +17,7 @@ import com.example.proyecto.app.exception.DuplicadoException;
 import com.example.proyecto.app.exception.PermisoDenegadoException;
 import com.example.proyecto.app.exception.ResourceNotFoundException;
 import com.example.proyecto.app.mapper.OrdenCompraMapper;
+import com.example.proyecto.app.repository.DetalleOrdenCompraRepository;
 import com.example.proyecto.app.repository.HistorialCostoRepository;
 import com.example.proyecto.app.repository.LoteRepository;
 import com.example.proyecto.app.repository.MovimientoStockRepository;
@@ -58,6 +59,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     private final ProveedorRepository proveedorRepository;
     private final ProductoRepository productoRepository;
     private final ParametroSistemaRepository parametroRepository;
+    private final DetalleOrdenCompraRepository detalleOrdenCompraRepository;
     private final ReposicionService reposicionService;
     private final SecurityUtils securityUtils;
     private final OrdenCompraPdfGenerator pdfGenerator;
@@ -430,6 +432,38 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         recalcularTotal(orden);
         OrdenCompra guardada = ordenRepository.save(orden);
 
+        // Factura automática: si no se indicó un número de factura/guía, se
+        // genera uno correlativo interno (F001-########) para que el ingreso de
+        // lotes siempre quede identificado, sin obligar a digitarlo.
+        if (factura == null) {
+            factura = formatoFacturaAutomatica(guardada.getId());
+            guardada.setNumeroFactura(factura);
+            guardada = ordenRepository.save(guardada);
+        }
+
+        // Código de lote automático (estándar LOTE-año-secuencia): si una línea
+        // llega sin código, se genera aquí con la secuencia del detalle. El
+        // campo no es editable en la pantalla de Gestión de Compras.
+        boolean loteGenerado = false;
+        int secuenciaFallback = -1;
+        for (DetalleOrdenCompra detalle : guardada.getDetalles()) {
+            if (detalle.getLote() == null || detalle.getLote().isBlank()) {
+                if (detalle.getId() != null) {
+                    detalle.setLote(formatoCodigoLote(detalle.getId()));
+                } else {
+                    if (secuenciaFallback < 0) {
+                        secuenciaFallback = detalleOrdenCompraRepository.findTopByOrderByIdDesc()
+                                .map(d -> d.getId() == null ? 0 : d.getId()).orElse(0);
+                    }
+                    detalle.setLote(formatoCodigoLote(++secuenciaFallback));
+                }
+                loteGenerado = true;
+            }
+        }
+        if (loteGenerado) {
+            guardada = ordenRepository.save(guardada);
+        }
+
         auditoriaRegistroService.registrar(
                 AuditoriaEvento.Accion.COMPRA_REGISTRADA, "COMPRAS",
                 "Compra registrada: factura/guía " + (factura == null ? "N/A" : factura)
@@ -518,6 +552,34 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         return toResponse(guardada);
     }
 
+    /** Estándar de la factura automática: F001-######## (secuencia de 8 dígitos = id de la orden). */
+    static String formatoFacturaAutomatica(Integer id) {
+        return String.format(Locale.ROOT, "F001-%08d", id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String siguienteNumeroFactura() {
+        int siguienteId = ordenRepository.findTopByOrderByIdDesc()
+                .map(o -> o.getId() == null ? 0 : o.getId())
+                .orElse(0) + 1;
+        return formatoFacturaAutomatica(siguienteId);
+    }
+
+    /** Estándar de códigos automáticos: PREFIJO-año-secuencia de 6 dígitos. */
+    static String formatoCodigoLote(Integer secuencia) {
+        return String.format(Locale.ROOT, "LOTE-%04d-%06d", LocalDate.now().getYear(), secuencia);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String siguienteCodigoLote() {
+        int siguiente = detalleOrdenCompraRepository.findTopByOrderByIdDesc()
+                .map(d -> d.getId() == null ? 0 : d.getId())
+                .orElse(0) + 1;
+        return formatoCodigoLote(siguiente);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public UmbralVencimientoResponse obtenerUmbralVencimiento() {
@@ -533,9 +595,8 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         if (linea.getCantidad() == null || linea.getCantidad() <= 0) {
             throw bad("La cantidad debe ser mayor a cero.");
         }
-        if (linea.getLote() == null || linea.getLote().trim().isEmpty()) {
-            throw bad("Cada producto debe indicar el código de lote.");
-        }
+        // El código de lote es automático (LOTE-año-secuencia): si viene vacío
+        // se genera en crearCompra; solo se normaliza cuando viene indicado.
         if (linea.getFechaVencimiento() == null) {
             throw bad("Cada producto debe indicar la fecha de vencimiento.");
         }
@@ -545,7 +606,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         if (linea.getPrecioVenta() != null && linea.getPrecioVenta().signum() < 0) {
             throw bad("El precio de venta no puede ser negativo.");
         }
-        linea.setLote(linea.getLote().trim());
+        if (linea.getLote() != null) linea.setLote(linea.getLote().trim());
     }
 
     /** Las órdenes creadas antes de RF31 no traen lote/vencimiento: se completan desde el request. */

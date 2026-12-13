@@ -76,19 +76,27 @@
 
           <div class="row g-3">
             <div class="col-md-8">
-              <label class="form-label">Servidor (host)</label>
+              <label class="form-label">Servidor (host) <span class="sf-required">*</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-hdd-network"></i></span>
                 <input type="text" class="form-control" placeholder="smtp.gmail.com"
-                       [(ngModel)]="config.host" [disabled]="guardandoConfig">
+                       [(ngModel)]="config.host" [disabled]="guardandoConfig"
+                       [class.is-invalid]="campoInvalido('host')">
+              </div>
+              <div class="sf-field-error" *ngIf="campoInvalido('host')">
+                <i class="bi bi-exclamation-circle"></i><span>Falta el servidor SMTP: su campo debe tener formato de host válido (ej. smtp.gmail.com).</span>
               </div>
               <small class="text-muted">Ej.: smtp.gmail.com, smtp.office365.com</small>
             </div>
 
             <div class="col-md-4">
-              <label class="form-label">Puerto</label>
+              <label class="form-label">Puerto <span class="sf-required">*</span></label>
               <input type="number" class="form-control" min="1" max="65535"
-                     [(ngModel)]="config.puerto" [disabled]="guardandoConfig">
+                     [(ngModel)]="config.puerto" [disabled]="guardandoConfig"
+                     [class.is-invalid]="campoInvalido('puerto')">
+              <div class="sf-field-error" *ngIf="campoInvalido('puerto')">
+                <i class="bi bi-exclamation-circle"></i><span>Su campo debe ser un número entero entre 1 y 65535 (ej. 587).</span>
+              </div>
               <small class="text-muted">587 para STARTTLS, 465 para SSL.</small>
             </div>
 
@@ -101,50 +109,69 @@
             </div>
 
             <div class="col-md-8">
-              <label class="form-label">Usuario SMTP</label>
+              <label class="form-label">Usuario SMTP <span class="sf-required">*</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-person"></i></span>
                 <input type="text" class="form-control" placeholder="usuario@dominio.com"
-                       [(ngModel)]="config.usuario" [disabled]="guardandoConfig">
+                       [(ngModel)]="config.usuario" [disabled]="guardandoConfig"
+                       [class.is-invalid]="campoInvalido('usuario')">
+              </div>
+              <div class="sf-field-error" *ngIf="campoInvalido('usuario')">
+                <i class="bi bi-exclamation-circle"></i><span>Falta el usuario SMTP: es obligatorio para activar el envío (ej. usuario@dominio.com).</span>
               </div>
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Correo remitente</label>
+              <label class="form-label">Correo remitente <span class="sf-required">*</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-at"></i></span>
                 <input type="email" class="form-control" placeholder="notificaciones@botica.com"
-                       [(ngModel)]="config.remitente" [disabled]="guardandoConfig">
+                       [(ngModel)]="config.remitente" [disabled]="guardandoConfig"
+                       [class.is-invalid]="campoInvalido('remitente')">
+              </div>
+              <div class="sf-field-error" *ngIf="campoInvalido('remitente')">
+                <i class="bi bi-exclamation-circle"></i><span>Falta el correo remitente: su campo debe tener formato de correo válido (ej. notificaciones@botica.com).</span>
               </div>
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Nombre del remitente</label>
+              <label class="form-label">Nombre del remitente <span class="sf-optional">(opcional)</span></label>
               <input type="text" class="form-control" maxlength="100"
                      [(ngModel)]="config.nombreRemitente" [disabled]="guardandoConfig">
             </div>
 
             <div class="col-md-4">
-              <label class="form-label">Reintentos</label>
+              <label class="form-label">Reintentos <span class="sf-required">*</span></label>
               <input type="number" class="form-control" min="0" max="20"
-                     [(ngModel)]="config.reintentos" [disabled]="guardandoConfig">
+                     [(ngModel)]="config.reintentos" [disabled]="guardandoConfig"
+                     [class.is-invalid]="campoInvalido('reintentos')">
+              <div class="sf-field-error" *ngIf="campoInvalido('reintentos')">
+                <i class="bi bi-exclamation-circle"></i><span>Su campo debe ser un número entero entre 0 y 20.</span>
+              </div>
               <small class="text-muted">Entre 0 y 20.</small>
             </div>
 
             <div class="col-md-4">
-              <label class="form-label">Intervalo entre reintentos</label>
+              <label class="form-label">Intervalo entre reintentos <span class="sf-required">*</span></label>
               <div class="input-group">
                 <input type="number" class="form-control" min="1" max="1440"
-                       [(ngModel)]="config.intervaloReintentoMin" [disabled]="guardandoConfig">
+                       [(ngModel)]="config.intervaloReintentoMin" [disabled]="guardandoConfig"
+                       [class.is-invalid]="campoInvalido('intervalo')">
                 <span class="input-group-text">min</span>
+              </div>
+              <div class="sf-field-error" *ngIf="campoInvalido('intervalo')">
+                <i class="bi bi-exclamation-circle"></i><span>Su campo debe ser un número entero entre 1 y 1440 minutos.</span>
               </div>
               <small class="text-muted">Entre 1 y 1440 minutos.</small>
             </div>
 
             <div class="col-md-4">
-              <label class="form-label">Hora del resumen diario</label>
+              <label class="form-label">Hora del resumen diario <span class="sf-required">*</span></label>
               <input type="time" class="form-control" [(ngModel)]="horaResumen"
-                     [disabled]="guardandoConfig">
+                     [disabled]="guardandoConfig" [class.is-invalid]="campoInvalido('horaResumen')">
+              <div class="sf-field-error" *ngIf="campoInvalido('horaResumen')">
+                <i class="bi bi-exclamation-circle"></i><span>Su campo debe estar en formato HH:mm (ej. 07:00).</span>
+              </div>
               <small class="text-muted">Hora local de Lima (America/Lima).</small>
             </div>
 
@@ -172,7 +199,11 @@
               <div *ngIf="editandoPassword" class="mt-2">
                 <input type="password" class="form-control" autocomplete="new-password"
                        placeholder="Nueva contraseña"
-                       [(ngModel)]="passwordNueva" [disabled]="guardandoConfig">
+                       [(ngModel)]="passwordNueva" [disabled]="guardandoConfig"
+                       [class.is-invalid]="campoInvalido('password')">
+                <div class="sf-field-error" *ngIf="campoInvalido('password')">
+                  <i class="bi bi-exclamation-circle"></i><span>Falta la nueva contraseña: escríbala o cancele el cambio.</span>
+                </div>
                 <small class="text-muted">
                   Se enviará solo si escribes una nueva contraseña. Nunca se muestra la guardada.
                 </small>

@@ -140,7 +140,7 @@
       <!-- RUC -->
       <div class="mb-3">
         <label for="rucProveedor" class="form-label fw-semibold text-secondary">
-          <i class="bi bi-credit-card me-1"></i> RUC <span class="text-danger">*</span>
+          <i class="bi bi-credit-card me-1"></i> RUC <span class="sf-required">*</span>
         </label>
         <input type="text" id="rucProveedor" 
                class="form-control form-control-lg border-2"
@@ -153,14 +153,14 @@
           <i class="bi bi-exclamation-circle me-1"></i> El RUC es obligatorio.
         </div>
         <div class="invalid-feedback" *ngIf="(rucField.errors?.['minlength'] || rucField.errors?.['pattern']) && (rucField.touched || formProveedor.submitted)">
-          <i class="bi bi-exclamation-circle me-1"></i> El RUC debe tener 11 dígitos numéricos.
+          <i class="bi bi-exclamation-circle me-1"></i> Su campo debe estar en formato: 11 dígitos numéricos (ej. 20123456789).
         </div>
       </div>
 
       <!-- Razón Social -->
       <div class="mb-3">
         <label for="razonSocialProveedor" class="form-label fw-semibold text-secondary">
-          <i class="bi bi-building me-1"></i> Razón Social <span class="text-danger">*</span>
+          <i class="bi bi-building me-1"></i> Razón Social <span class="sf-required">*</span>
         </label>
         <input type="text" id="razonSocialProveedor" 
                class="form-control form-control-lg border-2"
@@ -180,7 +180,7 @@
       <!-- Dirección -->
       <div class="mb-3">
         <label for="direccionProveedor" class="form-label fw-semibold text-secondary">
-          <i class="bi bi-geo me-1"></i> Dirección
+          <i class="bi bi-geo me-1"></i> Dirección <span class="sf-optional">(opcional)</span>
         </label>
         <input type="text" id="direccionProveedor" 
                class="form-control border-2"
@@ -193,7 +193,7 @@
       <div class="row">
         <div class="col-6 mb-3">
           <label for="telefonoProveedor" class="form-label fw-semibold text-secondary">
-            <i class="bi bi-telephone me-1"></i> Teléfono
+            <i class="bi bi-telephone me-1"></i> Teléfono <span class="sf-optional">(opcional)</span>
           </label>
           <input type="text" id="telefonoProveedor" 
                  class="form-control border-2"
@@ -203,12 +203,12 @@
                  pattern="^[0-9+\-\s]{6,15}$"
                  placeholder="987654321">
           <div class="invalid-feedback" *ngIf="telefonoField.errors?.['pattern'] && (telefonoField.touched || formProveedor.submitted)">
-            <i class="bi bi-exclamation-circle me-1"></i> Teléfono inválido.
+            <i class="bi bi-exclamation-circle me-1"></i> Su campo debe estar en formato de teléfono: 6 a 15 caracteres (números, +, - o espacios).
           </div>
         </div>
         <div class="col-6 mb-3">
           <label for="emailProveedor" class="form-label fw-semibold text-secondary">
-            <i class="bi bi-envelope me-1"></i> Email
+            <i class="bi bi-envelope me-1"></i> Email <span class="sf-optional">(opcional)</span>
           </label>
           <input type="email" id="emailProveedor" 
                  class="form-control border-2"
@@ -218,7 +218,7 @@
                  email
                  placeholder="contacto@empresa.com">
           <div class="invalid-feedback" *ngIf="emailField.errors?.['email'] && (emailField.touched || formProveedor.submitted)">
-            <i class="bi bi-exclamation-circle me-1"></i> Correo inválido.
+            <i class="bi bi-exclamation-circle me-1"></i> Su campo debe estar en formato de correo válido (ej. contacto@empresa.com).
           </div>
         </div>
       </div>
@@ -226,7 +226,7 @@
       <!-- Contacto -->
       <div class="mb-3">
         <label for="contactoProveedor" class="form-label fw-semibold text-secondary">
-          <i class="bi bi-person me-1"></i> Persona de contacto
+          <i class="bi bi-person me-1"></i> Persona de contacto <span class="sf-optional">(opcional)</span>
         </label>
         <input type="text" id="contactoProveedor" 
                class="form-control border-2"
@@ -238,7 +238,7 @@
       <!-- Región -->
       <div class="mb-3">
         <label for="regionProveedor" class="form-label fw-semibold text-secondary">
-          <i class="bi bi-geo-alt me-1"></i> Región
+          <i class="bi bi-geo-alt me-1"></i> Región <span class="sf-optional">(opcional)</span>
         </label>
         <select id="regionProveedor" class="form-select border-2" 
                 [(ngModel)]="proveedorEdit.region" name="region">

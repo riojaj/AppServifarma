@@ -69,6 +69,14 @@ export class OrdenCompraService {
     return this.http.post<OrdenCompra>(`${this.comprasUrl}/${id}/recepcion`, body);
   }
 
+  obtenerSiguienteFactura(): Observable<{ numeroFactura: string }> {
+    return this.http.get<{ numeroFactura: string }>(`${this.comprasUrl}/siguiente-factura`);
+  }
+
+  obtenerSiguienteCodigoLote(): Observable<{ codigoLote: string }> {
+    return this.http.get<{ codigoLote: string }>(`${this.comprasUrl}/siguiente-codigo-lote`);
+  }
+
   obtenerUmbralVencimiento(): Observable<UmbralVencimientoResponse> {
     return this.http.get<UmbralVencimientoResponse>(`${this.comprasUrl}/umbral-vencimiento`);
   }

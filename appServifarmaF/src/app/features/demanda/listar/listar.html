@@ -154,16 +154,17 @@
 
     <form [formGroup]="formRegistro" (ngSubmit)="registrarDemanda()">
       <div class="mb-3">
-        <label class="form-label fw-semibold">Producto Solicitado *</label>
+        <label class="form-label fw-semibold">Producto Solicitado <span class="sf-required">*</span></label>
         <input type="text" class="form-control shadow-sm" formControlName="productoSolicitado"
-               placeholder="Ej: Aspirina 100mg">
-        <div *ngIf="formRegistro.get('productoSolicitado')?.invalid && formRegistro.get('productoSolicitado')?.touched" 
-             class="text-danger small">
-          El nombre del producto es obligatorio.
+               placeholder="Ej: Aspirina 100mg"
+               [class.is-invalid]="formRegistro.get('productoSolicitado')?.invalid && formRegistro.get('productoSolicitado')?.touched">
+        <div *ngIf="formRegistro.get('productoSolicitado')?.invalid && formRegistro.get('productoSolicitado')?.touched"
+             class="sf-field-error">
+          <i class="bi bi-exclamation-circle"></i><span>Falta el nombre del producto solicitado (ej. Aspirina 100mg).</span>
         </div>
       </div>
       <div class="mb-3">
-        <label class="form-label fw-semibold">Documento del Cliente (opcional)</label>
+        <label class="form-label fw-semibold">Documento del Cliente <span class="sf-optional">(opcional)</span></label>
         <input type="text" class="form-control shadow-sm" formControlName="clienteDocumento"
                placeholder="DNI, RUC, etc.">
       </div>

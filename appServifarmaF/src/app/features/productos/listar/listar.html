@@ -147,7 +147,7 @@
     <div class="offcanvas-body">
       <form [formGroup]="formCrear" (ngSubmit)="guardarProducto()">
         <div class="mb-3">
-          <label class="form-label fw-semibold">Nombre *</label>
+          <label class="form-label fw-semibold">Nombre <span class="sf-required">*</span></label>
           <input type="text" class="form-control"
                  [class.is-invalid]="formCrear.get('nombre')?.invalid && formCrear.get('nombre')?.touched"
                  formControlName="nombre" placeholder="Ej: Paracetamol 500mg">
@@ -156,23 +156,23 @@
           </div>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Código de barras</label>
+          <label class="form-label fw-semibold">Código de barras <span class="sf-optional">(opcional)</span></label>
           <input type="text" class="form-control"
                  [class.is-invalid]="formCrear.get('codigoBarras')?.invalid && formCrear.get('codigoBarras')?.touched"
                  formControlName="codigoBarras" placeholder="Ej: 7891234567890" inputmode="numeric">
           <div class="invalid-feedback" *ngIf="formCrear.get('codigoBarras')?.errors?.['pattern'] && formCrear.get('codigoBarras')?.touched">
-            <i class="bi bi-exclamation-circle me-1"></i> Debe ser solo números, entre 6 y 14 dígitos.
+            <i class="bi bi-exclamation-circle me-1"></i> Su campo debe estar en formato: solo números, entre 6 y 14 dígitos.
           </div>
           <small class="text-muted">Ingresa el número exacto tal como aparece en el empaque.</small>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Principio activo</label>
+          <label class="form-label fw-semibold">Principio activo <span class="sf-optional">(opcional)</span></label>
           <input type="text" class="form-control" formControlName="principioActivo" placeholder="Ej: Paracetamol">
         </div>
 
         <!-- ======== SECCIÓN DE IMAGEN ======== -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">Imagen</label>
+          <label class="form-label fw-semibold">Imagen <span class="sf-optional">(opcional)</span></label>
 
           <div class="mb-2">
             <label class="btn btn-outline-secondary w-100" style="border-radius: 30px;">
@@ -200,7 +200,7 @@
           </div>
 
           <div>
-            <label class="form-label fw-semibold">URL de imagen</label>
+            <label class="form-label fw-semibold">URL de imagen <span class="sf-optional">(opcional)</span></label>
             <input type="text" class="form-control" formControlName="imagen" placeholder="https://ejemplo.com/imagen.jpg">
             <small class="text-muted">Pega una URL si la imagen ya está en internet</small>
           </div>
@@ -213,28 +213,40 @@
 
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Precio compra (S/) *</label>
-            <input type="number" class="form-control" formControlName="precioCompraActual" step="0.01" min="0.01">
+            <label class="form-label fw-semibold">Precio compra (S/) <span class="sf-required">*</span></label>
+            <input type="number" class="form-control" formControlName="precioCompraActual" step="0.01" min="0.01"
+                   [class.is-invalid]="formCrear.get('precioCompraActual')?.invalid && formCrear.get('precioCompraActual')?.touched">
+            <div class="sf-field-error" *ngIf="formCrear.get('precioCompraActual')?.invalid && formCrear.get('precioCompraActual')?.touched">
+              <i class="bi bi-exclamation-circle"></i><span>Falta el precio de compra: su campo debe ser un monto mayor a cero (ej. 10.00).</span>
+            </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Precio venta (S/) *</label>
-            <input type="number" class="form-control" formControlName="precioVentaActual" step="0.01" min="0.01">
+            <label class="form-label fw-semibold">Precio venta (S/) <span class="sf-required">*</span></label>
+            <input type="number" class="form-control" formControlName="precioVentaActual" step="0.01" min="0.01"
+                   [class.is-invalid]="formCrear.get('precioVentaActual')?.invalid && formCrear.get('precioVentaActual')?.touched">
+            <div class="sf-field-error" *ngIf="formCrear.get('precioVentaActual')?.invalid && formCrear.get('precioVentaActual')?.touched">
+              <i class="bi bi-exclamation-circle"></i><span>Falta el precio de venta: su campo debe ser un monto mayor a cero (ej. 15.00).</span>
+            </div>
           </div>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Stock mínimo *</label>
-          <input type="number" class="form-control" formControlName="stockMinimo" min="1">
+          <label class="form-label fw-semibold">Stock mínimo <span class="sf-required">*</span></label>
+          <input type="number" class="form-control" formControlName="stockMinimo" min="1"
+                 [class.is-invalid]="formCrear.get('stockMinimo')?.invalid && formCrear.get('stockMinimo')?.touched">
+          <div class="sf-field-error" *ngIf="formCrear.get('stockMinimo')?.invalid && formCrear.get('stockMinimo')?.touched">
+            <i class="bi bi-exclamation-circle"></i><span>Falta el stock mínimo: su campo debe ser un número entero mayor o igual a 1 (ej. 5).</span>
+          </div>
           <small class="text-muted">El stock inicial/actual se gestiona desde Inventario, no aquí.</small>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Categoría</label>
+          <label class="form-label fw-semibold">Categoría <span class="sf-optional">(opcional)</span></label>
           <select class="form-select" formControlName="categoriaId">
             <option [value]="null">Sin categoría</option>
             <option *ngFor="let c of categorias" [value]="c.id">{{ c.nombre }}</option>
           </select>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Fabricante</label>
+          <label class="form-label fw-semibold">Fabricante <span class="sf-optional">(opcional)</span></label>
           <select class="form-select" formControlName="fabricanteId">
             <option [value]="null">Sin fabricante</option>
             <option *ngFor="let f of fabricantes" [value]="f.id">{{ f.nombre }}</option>
@@ -261,7 +273,7 @@
     <div class="offcanvas-body">
       <form [formGroup]="formEditar" (ngSubmit)="actualizarProducto()">
         <div class="mb-3">
-          <label class="form-label fw-semibold">Nombre *</label>
+          <label class="form-label fw-semibold">Nombre <span class="sf-required">*</span></label>
           <input type="text" class="form-control"
                  [class.is-invalid]="formEditar.get('nombre')?.invalid && formEditar.get('nombre')?.touched"
                  formControlName="nombre">
@@ -270,20 +282,20 @@
           </div>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Código de barras</label>
+          <label class="form-label fw-semibold">Código de barras <span class="sf-optional">(opcional)</span></label>
           <input type="text" class="form-control"
                  [class.is-invalid]="formEditar.get('codigoBarras')?.invalid && formEditar.get('codigoBarras')?.touched"
                  formControlName="codigoBarras" inputmode="numeric">
           <div class="invalid-feedback" *ngIf="formEditar.get('codigoBarras')?.errors?.['pattern'] && formEditar.get('codigoBarras')?.touched">
-            <i class="bi bi-exclamation-circle me-1"></i> Debe ser solo números, entre 6 y 14 dígitos.
+            <i class="bi bi-exclamation-circle me-1"></i> Su campo debe estar en formato: solo números, entre 6 y 14 dígitos.
           </div>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Principio activo</label>
+          <label class="form-label fw-semibold">Principio activo <span class="sf-optional">(opcional)</span></label>
           <input type="text" class="form-control" formControlName="principioActivo">
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Imagen (URL)</label>
+          <label class="form-label fw-semibold">Imagen (URL) <span class="sf-optional">(opcional)</span></label>
           <input type="text" class="form-control" formControlName="imagen">
         </div>
         <div class="mb-3 form-check">
@@ -292,27 +304,39 @@
         </div>
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Precio compra (S/) *</label>
-            <input type="number" class="form-control" formControlName="precioCompraActual" step="0.01" min="0.01">
+            <label class="form-label fw-semibold">Precio compra (S/) <span class="sf-required">*</span></label>
+            <input type="number" class="form-control" formControlName="precioCompraActual" step="0.01" min="0.01"
+                   [class.is-invalid]="formEditar.get('precioCompraActual')?.invalid && formEditar.get('precioCompraActual')?.touched">
+            <div class="sf-field-error" *ngIf="formEditar.get('precioCompraActual')?.invalid && formEditar.get('precioCompraActual')?.touched">
+              <i class="bi bi-exclamation-circle"></i><span>Falta el precio de compra: su campo debe ser un monto mayor a cero (ej. 10.00).</span>
+            </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Precio venta (S/) *</label>
-            <input type="number" class="form-control" formControlName="precioVentaActual" step="0.01" min="0.01">
+            <label class="form-label fw-semibold">Precio venta (S/) <span class="sf-required">*</span></label>
+            <input type="number" class="form-control" formControlName="precioVentaActual" step="0.01" min="0.01"
+                   [class.is-invalid]="formEditar.get('precioVentaActual')?.invalid && formEditar.get('precioVentaActual')?.touched">
+            <div class="sf-field-error" *ngIf="formEditar.get('precioVentaActual')?.invalid && formEditar.get('precioVentaActual')?.touched">
+              <i class="bi bi-exclamation-circle"></i><span>Falta el precio de venta: su campo debe ser un monto mayor a cero (ej. 15.00).</span>
+            </div>
           </div>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Stock mínimo *</label>
-          <input type="number" class="form-control" formControlName="stockMinimo" min="1">
+          <label class="form-label fw-semibold">Stock mínimo <span class="sf-required">*</span></label>
+          <input type="number" class="form-control" formControlName="stockMinimo" min="1"
+                 [class.is-invalid]="formEditar.get('stockMinimo')?.invalid && formEditar.get('stockMinimo')?.touched">
+          <div class="sf-field-error" *ngIf="formEditar.get('stockMinimo')?.invalid && formEditar.get('stockMinimo')?.touched">
+            <i class="bi bi-exclamation-circle"></i><span>Falta el stock mínimo: su campo debe ser un número entero mayor o igual a 1 (ej. 5).</span>
+          </div>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Categoría</label>
+          <label class="form-label fw-semibold">Categoría <span class="sf-optional">(opcional)</span></label>
           <select class="form-select" formControlName="categoriaId">
             <option [value]="null">Sin categoría</option>
             <option *ngFor="let c of categorias" [value]="c.id">{{ c.nombre }}</option>
           </select>
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">Fabricante</label>
+          <label class="form-label fw-semibold">Fabricante <span class="sf-optional">(opcional)</span></label>
           <select class="form-select" formControlName="fabricanteId">
             <option [value]="null">Sin fabricante</option>
             <option *ngFor="let f of fabricantes" [value]="f.id">{{ f.nombre }}</option>

@@ -12,6 +12,7 @@ import com.example.proyecto.app.mapper.OrdenCompraMapper;
 import com.example.proyecto.app.repository.*;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
 import com.example.proyecto.app.service.EmailService;
+import com.example.proyecto.app.service.LoteStockService;
 import com.example.proyecto.app.service.ReposicionService;
 import com.example.proyecto.app.service.impl.OrdenCompraServiceImpl;
 import com.example.proyecto.app.util.OrdenCompraPdfGenerator;
@@ -55,6 +56,8 @@ class OrdenCompraServiceImplRf31Test {
     @Mock HistorialCostoRepository historialCostoRepository;
     @Mock AuditoriaRegistroService auditoriaRegistroService;
     @Mock UmbralVencimientoProvider umbralVencimientoProvider;
+    @Mock LoteStockService loteStockService;
+    @Mock DetalleOrdenCompraRepository detalleOrdenCompraRepository;
 
     @InjectMocks OrdenCompraServiceImpl service;
 
@@ -132,6 +135,50 @@ class OrdenCompraServiceImplRf31Test {
                         && o.getDetalles().get(0).getCantidadRecibida() == 0));
         verify(auditoriaRegistroService).registrar(eq(AuditoriaEvento.Accion.COMPRA_REGISTRADA),
                 eq("COMPRAS"), anyString(), isNull(), contains("lineas=1"), eq("ORDEN:99"));
+    }
+
+    @Test
+    void crearCompra_sinFactura_generaNumeroAutomatico() {
+        RegistroCompraRequest req = compraRequest(LocalDate.now().plusMonths(8));
+        req.setNumeroFactura(null);
+        stubsCompraBase(LocalDate.now().plusMonths(8));
+
+        OrdenCompraResponse resp = service.crearCompra(req);
+
+        assertThat(resp.getNumeroFactura())
+                .isEqualTo("F001-00000099");
+    }
+
+    @Test
+    void siguienteCodigoLote_usaUltimoIdMasUno() {
+        DetalleOrdenCompra ultimo = new DetalleOrdenCompra();
+        ultimo.setId(41);
+        when(detalleOrdenCompraRepository.findTopByOrderByIdDesc()).thenReturn(Optional.of(ultimo));
+
+        assertThat(service.siguienteCodigoLote())
+                .isEqualTo("LOTE-" + LocalDate.now().getYear() + "-000042");
+    }
+
+    @Test
+    void crearCompra_sinLote_generaCodigoLoteAutomatico() {
+        RegistroCompraRequest req = compraRequest(LocalDate.now().plusMonths(8));
+        req.getLineas().get(0).setLote(null);
+        stubsCompraBase(LocalDate.now().plusMonths(8));
+
+        OrdenCompraResponse resp = service.crearCompra(req);
+
+        assertThat(resp.getDetalles().get(0).getLote())
+                .isEqualTo("LOTE-" + LocalDate.now().getYear() + "-000001");
+    }
+
+    @Test
+    void siguienteNumeroFactura_usaUltimoIdMasUno() {
+        OrdenCompra ultima = new OrdenCompra();
+        ultima.setId(41);
+        when(ordenRepository.findTopByOrderByIdDesc()).thenReturn(Optional.of(ultima));
+
+        assertThat(service.siguienteNumeroFactura())
+                .isEqualTo("F001-00000042");
     }
 
     @Test

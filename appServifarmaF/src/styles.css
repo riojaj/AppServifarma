@@ -203,6 +203,32 @@ body {
 }
 .sf-form-group { margin-bottom: 16px; }
 
+/* ============================================================
+   ESTÁNDAR DE CAMPOS DEL SISTEMA (obligatorios / opcionales)
+   - Obligatorio: <span class="sf-required">*</span> en la etiqueta.
+   - Opcional:    <span class="sf-optional">(opcional)</span> en la etiqueta.
+   - Error:       el input lleva .is-invalid y debajo va
+     <div class="sf-field-error">…qué falta / formato esperado…</div>
+   ============================================================ */
+.sf-required { color: #dc2626; font-weight: 700; }
+.sf-optional { color: #6c757d; font-weight: 400; font-size: 0.85em; }
+.sf-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  color: #dc2626;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  margin-top: 0.3rem;
+}
+.sf-field-error .bi { flex: 0 0 auto; margin-top: 0.1rem; }
+.sf-field-hint { color: #6c757d; font-size: 0.82rem; margin-top: 0.3rem; }
+.form-control.is-invalid, .form-select.is-invalid,
+.sf-input.is-invalid, .sf-select.is-invalid {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
+}
+
 /* ---- Search bar ---- */
 .search-bar-wrapper {
   position: relative;

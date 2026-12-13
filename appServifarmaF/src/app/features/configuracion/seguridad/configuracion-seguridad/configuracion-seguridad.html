@@ -71,21 +71,31 @@
             </div>
 
             <div class="mb-3">
-              <label class="form-label fw-semibold">Tiempo de inactividad (minutos)</label>
+              <label class="form-label fw-semibold">Tiempo de inactividad (minutos) <span class="sf-required">*</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-hourglass-split"></i></span>
                 <input type="number" class="form-control" [(ngModel)]="config.tiempo_inactividad_minutos"
-                       name="tiempo" required min="1" [disabled]="operacionEnCurso">
+                       name="tiempo" required min="1" [disabled]="operacionEnCurso"
+                       #tiempoField="ngModel"
+                       [class.is-invalid]="tiempoField.invalid && (tiempoField.touched || formConfig.submitted)">
+              </div>
+              <div class="sf-field-error" *ngIf="tiempoField.invalid && (tiempoField.touched || formConfig.submitted)">
+                <i class="bi bi-exclamation-circle"></i><span>Falta el tiempo de inactividad: su campo debe ser un número mayor o igual a 1 (minutos).</span>
               </div>
               <small class="text-muted">Tiempo sin actividad antes de cerrar sesión automáticamente</small>
             </div>
 
             <div>
-              <label class="form-label fw-semibold">Horas de cierre de turno</label>
+              <label class="form-label fw-semibold">Horas de cierre de turno <span class="sf-required">*</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-clock"></i></span>
                 <input type="text" class="form-control" [(ngModel)]="config.horas_cierre_turno"
-                       name="horas" placeholder="13,18" required [disabled]="operacionEnCurso">
+                       name="horas" placeholder="13,18" required [disabled]="operacionEnCurso"
+                       #horasField="ngModel"
+                       [class.is-invalid]="horasField.invalid && (horasField.touched || formConfig.submitted)">
+              </div>
+              <div class="sf-field-error" *ngIf="horasField.invalid && (horasField.touched || formConfig.submitted)">
+                <i class="bi bi-exclamation-circle"></i><span>Faltan las horas de cierre: su campo debe estar en formato 24h separado por comas (ej. 13,18).</span>
               </div>
               <small class="text-muted">Horas (formato 24h) separadas por coma. Ej: 13,18</small>
             </div>

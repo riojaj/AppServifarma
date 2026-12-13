@@ -224,20 +224,28 @@
         <div class="form-group">
           <label class="form-label required">Nombre Completo</label>
           <input type="text" class="form-control" [(ngModel)]="usuarioForm.nombreCompleto" name="nombreCompleto"
-            required minlength="3" maxlength="100" placeholder="Ej: Juan Pérez García">
+            required minlength="3" maxlength="100" placeholder="Ej: Juan Pérez García"
+            [class.is-invalid]="formUsuario.submitted && (!usuarioForm.nombreCompleto || usuarioForm.nombreCompleto.length < 3)">
           <small class="form-text text-muted">Nombre completo del usuario</small>
-          <div class="invalid-feedback" *ngIf="formUsuario.submitted && !usuarioForm.nombreCompleto">
-            El nombre completo es obligatorio
+          <div class="sf-field-error" *ngIf="formUsuario.submitted && !usuarioForm.nombreCompleto">
+            <i class="bi bi-exclamation-circle"></i><span>El nombre completo es obligatorio.</span>
+          </div>
+          <div class="sf-field-error" *ngIf="formUsuario.submitted && usuarioForm.nombreCompleto && usuarioForm.nombreCompleto.length < 3">
+            <i class="bi bi-exclamation-circle"></i><span>Su campo debe tener al menos 3 caracteres.</span>
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label required">Usuario</label>
           <input type="text" class="form-control" [(ngModel)]="usuarioForm.usuario" name="usuario"
-            required minlength="3" maxlength="50" placeholder="Ej: juan.perez">
+            required minlength="3" maxlength="50" placeholder="Ej: juan.perez"
+            [class.is-invalid]="formUsuario.submitted && (!usuarioForm.usuario || usuarioForm.usuario.length < 3)">
           <small class="form-text text-muted">Nombre de usuario para iniciar sesión</small>
-          <div class="invalid-feedback" *ngIf="formUsuario.submitted && !usuarioForm.usuario">
-            El nombre de usuario es obligatorio
+          <div class="sf-field-error" *ngIf="formUsuario.submitted && !usuarioForm.usuario">
+            <i class="bi bi-exclamation-circle"></i><span>El nombre de usuario es obligatorio.</span>
+          </div>
+          <div class="sf-field-error" *ngIf="formUsuario.submitted && usuarioForm.usuario && usuarioForm.usuario.length < 3">
+            <i class="bi bi-exclamation-circle"></i><span>Su campo debe tener al menos 3 caracteres (ej. juan.perez).</span>
           </div>
         </div>
 
@@ -246,23 +254,28 @@
             {{ esEdicion ? 'Nueva Contraseña (opcional)' : 'Contraseña' }}
           </label>
           <input type="password" class="form-control" [(ngModel)]="usuarioForm.contrasena" name="contrasena"
-            [required]="!esEdicion" minlength="6" placeholder="Mínimo 6 caracteres">
+            [required]="!esEdicion" minlength="6" placeholder="Mínimo 6 caracteres"
+            [class.is-invalid]="formUsuario.submitted && ((!esEdicion && !usuarioForm.contrasena) || (usuarioForm.contrasena && usuarioForm.contrasena.length < 6))">
           <small class="form-text text-muted">
             {{ esEdicion ? 'Dejar en blanco para mantener la contraseña actual' : 'Mínimo 6 caracteres' }}
           </small>
-          <div class="invalid-feedback" *ngIf="!esEdicion && formUsuario.submitted && !usuarioForm.contrasena">
-            La contraseña es obligatoria
+          <div class="sf-field-error" *ngIf="!esEdicion && formUsuario.submitted && !usuarioForm.contrasena">
+            <i class="bi bi-exclamation-circle"></i><span>La contraseña es obligatoria.</span>
+          </div>
+          <div class="sf-field-error" *ngIf="formUsuario.submitted && usuarioForm.contrasena && usuarioForm.contrasena.length < 6">
+            <i class="bi bi-exclamation-circle"></i><span>Su campo debe tener al menos 6 caracteres.</span>
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label required">Rol</label>
-          <select class="form-select" [(ngModel)]="usuarioForm.rolId" name="rolId" required>
+          <select class="form-select" [(ngModel)]="usuarioForm.rolId" name="rolId" required
+            [class.is-invalid]="formUsuario.submitted && !usuarioForm.rolId">
             <option *ngFor="let rol of roles" [value]="rol.id">{{ rol.nombre }}</option>
           </select>
           <small class="form-text text-muted">Define los permisos del usuario en el sistema</small>
-          <div class="invalid-feedback" *ngIf="formUsuario.submitted && !usuarioForm.rolId">
-            El rol es obligatorio
+          <div class="sf-field-error" *ngIf="formUsuario.submitted && !usuarioForm.rolId">
+            <i class="bi bi-exclamation-circle"></i><span>El rol es obligatorio: selecciónelo de la lista.</span>
           </div>
         </div>
 

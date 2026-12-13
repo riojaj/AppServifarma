@@ -238,27 +238,30 @@
       <form [formGroup]="formUbicacion">
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="form-label ubi-label">Código <span class="text-danger">*</span></label>
-            <input type="text" class="form-control text-uppercase" formControlName="codigo" placeholder="Ej: VIT-01" maxlength="20">
+            <label class="form-label ubi-label">Código <span class="sf-required">*</span></label>
+            <input type="text" class="form-control text-uppercase" formControlName="codigo" placeholder="Ej: VIT-01" maxlength="20"
+              [class.is-invalid]="formUbicacion.get('codigo')?.invalid && formUbicacion.get('codigo')?.touched">
             <div class="ubi-error" *ngIf="formUbicacion.get('codigo')?.invalid && formUbicacion.get('codigo')?.touched">
-              Ingresa un código de hasta 20 caracteres.
+              <i class="bi bi-exclamation-circle"></i><span>Falta el código: su campo debe tener hasta 20 caracteres (ej. VIT-01).</span>
             </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label ubi-label">Nombre <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" formControlName="nombre" placeholder="Ej: Vitrina principal" maxlength="100">
+            <label class="form-label ubi-label">Nombre <span class="sf-required">*</span></label>
+            <input type="text" class="form-control" formControlName="nombre" placeholder="Ej: Vitrina principal" maxlength="100"
+              [class.is-invalid]="formUbicacion.get('nombre')?.invalid && formUbicacion.get('nombre')?.touched">
             <div class="ubi-error" *ngIf="formUbicacion.get('nombre')?.invalid && formUbicacion.get('nombre')?.touched">
-              Ingresa el nombre de la ubicación.
+              <i class="bi bi-exclamation-circle"></i><span>Falta el nombre de la ubicación (máx. 100 caracteres).</span>
             </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label ubi-label">Tipo <span class="text-danger">*</span></label>
-            <select class="form-select" formControlName="tipo">
+            <label class="form-label ubi-label">Tipo <span class="sf-required">*</span></label>
+            <select class="form-select" formControlName="tipo"
+              [class.is-invalid]="formUbicacion.get('tipo')?.invalid && formUbicacion.get('tipo')?.touched">
               <option *ngFor="let t of tipos" [value]="t">{{ tipoLabel(t) }}</option>
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label ubi-label">Descripción</label>
+            <label class="form-label ubi-label">Descripción <span class="sf-optional">(opcional)</span></label>
             <input type="text" class="form-control" formControlName="descripcion" placeholder="Referencia opcional" maxlength="255">
           </div>
         </div>

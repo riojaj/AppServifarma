@@ -308,7 +308,7 @@
       <div class="trf-modal-body">
         <!-- Lote -->
         <div class="mb-3" *ngIf="!loteSeleccionado">
-          <label class="form-label trf-label">Lote <span class="text-danger">*</span></label>
+          <label class="form-label trf-label">Lote <span class="sf-required">*</span></label>
           <div class="trf-buscador">
             <i class="bi bi-search"></i>
             <input type="text" placeholder="Buscar por producto o número de lote..."
@@ -366,18 +366,23 @@
         <!-- Ubicaciones y cantidad -->
         <div class="row g-3" *ngIf="loteSeleccionado">
           <div class="col-md-6">
-            <label class="form-label trf-label">Ubicación de origen <span class="text-danger">*</span></label>
-            <select class="form-select" [(ngModel)]="origenId" [disabled]="guardandoFormulario || cargandoUbicacionesLote">
+            <label class="form-label trf-label">Ubicación de origen <span class="sf-required">*</span></label>
+            <select class="form-select" [(ngModel)]="origenId" [disabled]="guardandoFormulario || cargandoUbicacionesLote"
+              [class.is-invalid]="origenId == null && origenesDisponibles.length > 0">
               <option [ngValue]="null">Seleccionar origen...</option>
               <option *ngFor="let u of origenesDisponibles" [ngValue]="u.ubicacionId">
                 {{ u.ubicacionCodigo }} · {{ u.ubicacionNombre }} (disponible: {{ u.stockDisponible }})
               </option>
             </select>
-            <div class="trf-error" *ngIf="origenId == null && !cargandoUbicacionesLote">El lote no tiene stock en ninguna ubicación.</div>
+            <div class="trf-error" *ngIf="origenId == null && !cargandoUbicacionesLote && origenesDisponibles.length === 0">El lote no tiene stock en ninguna ubicación.</div>
+            <div class="sf-field-error" *ngIf="origenId == null && origenesDisponibles.length > 0">
+              <i class="bi bi-exclamation-circle"></i><span>Falta la ubicación de origen: selecciónela de la lista.</span>
+            </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label trf-label">Ubicación de destino <span class="text-danger">*</span></label>
-            <select class="form-select" [(ngModel)]="destinoId" [disabled]="guardandoFormulario || cargandoUbicacionesLote">
+            <label class="form-label trf-label">Ubicación de destino <span class="sf-required">*</span></label>
+            <select class="form-select" [(ngModel)]="destinoId" [disabled]="guardandoFormulario || cargandoUbicacionesLote"
+              [class.is-invalid]="destinoId == null && destinosDisponibles.length > 0">
               <option [ngValue]="null">Seleccionar destino...</option>
               <option *ngFor="let u of destinosDisponibles" [ngValue]="u.ubicacionId">
                 {{ u.ubicacionCodigo }} · {{ u.ubicacionNombre }} ({{ u.ubicacionTipo }})
@@ -386,26 +391,41 @@
             <div class="trf-error" *ngIf="destinosDisponibles.length === 0 && !cargandoUbicacionesLote">
               No hay destinos disponibles ({{ esCadenaFrioLote(loteSeleccionado) ? 'solo refrigerados' : 'distintos del origen' }}).
             </div>
+            <div class="sf-field-error" *ngIf="destinoId == null && destinosDisponibles.length > 0">
+              <i class="bi bi-exclamation-circle"></i><span>Falta la ubicación de destino: selecciónela de la lista.</span>
+            </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label trf-label">Cantidad <span class="text-danger">*</span></label>
+            <label class="form-label trf-label">Cantidad <span class="sf-required">*</span></label>
             <input type="number" class="form-control" min="1" step="1" [(ngModel)]="cantidad"
-              [disabled]="guardandoFormulario" placeholder="Ej: 10">
+              [disabled]="guardandoFormulario" placeholder="Ej: 10"
+              [class.is-invalid]="(!!errorCantidad && cantidad != null) || cantidad == null">
+            <div class="sf-field-error" *ngIf="cantidad == null">
+              <i class="bi bi-exclamation-circle"></i><span>Falta la cantidad: su campo debe ser un número entero mayor a cero (ej. 10).</span>
+            </div>
             <div class="trf-error" *ngIf="errorCantidad && cantidad != null">{{ errorCantidad }}</div>
             <div class="trf-ayuda" *ngIf="origenId != null">Disponible en origen: {{ stockOrigenSeleccionado }} u.</div>
           </div>
           <div class="col-md-6">
-            <label class="form-label trf-label">Motivo <span class="text-danger">*</span></label>
-            <select class="form-select" [(ngModel)]="motivoSeleccionado" [disabled]="guardandoFormulario">
+            <label class="form-label trf-label">Motivo <span class="sf-required">*</span></label>
+            <select class="form-select" [(ngModel)]="motivoSeleccionado" [disabled]="guardandoFormulario"
+              [class.is-invalid]="!motivoSeleccionado">
               <option value="">Seleccionar motivo...</option>
               <option *ngFor="let m of motivosFrecuentes" [value]="m">{{ m }}</option>
               <option value="Otro">Otro</option>
             </select>
+            <div class="sf-field-error" *ngIf="!motivoSeleccionado">
+              <i class="bi bi-exclamation-circle"></i><span>Falta el motivo: selecciónelo de la lista (o elija Otro y descríbalo).</span>
+            </div>
           </div>
           <div class="col-12" *ngIf="motivoSeleccionado === 'Otro'">
-            <label class="form-label trf-label">Describe el motivo <span class="text-danger">*</span></label>
+            <label class="form-label trf-label">Describe el motivo <span class="sf-required">*</span></label>
             <input type="text" class="form-control" maxlength="255" [(ngModel)]="motivoOtro"
-              [disabled]="guardandoFormulario" placeholder="Motivo de la transferencia">
+              [disabled]="guardandoFormulario" placeholder="Motivo de la transferencia"
+              [class.is-invalid]="!motivoOtro.trim()">
+            <div class="sf-field-error" *ngIf="!motivoOtro.trim()">
+              <i class="bi bi-exclamation-circle"></i><span>Falta describir el motivo (máx. 255 caracteres).</span>
+            </div>
           </div>
         </div>
 

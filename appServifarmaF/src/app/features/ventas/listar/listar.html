@@ -169,11 +169,12 @@
           <!-- ===== DATOS DEL CLIENTE ===== -->
           <div class="row g-3">
             <div class="col-md-6">
-              <label class="form-label fw-semibold">DNI del Cliente</label>
+              <label class="form-label fw-semibold">DNI del Cliente <span class="sf-optional">(opcional)</span></label>
               <div class="input-group">
                 <input type="text" class="form-control shadow-sm" placeholder="Ingrese DNI" [(ngModel)]="dniBusqueda"
                   [ngModelOptions]="{standalone: true}" (keyup.enter)="buscarCliente()"
-                  [disabled]="buscarClienteCargando">
+                  [disabled]="buscarClienteCargando"
+                  [class.is-invalid]="dniBusqueda && dniBusqueda.length !== 8">
                 <button class="btn btn-outline-secondary" type="button" (click)="buscarCliente()"
                   [disabled]="buscarClienteCargando">
                   <span *ngIf="buscarClienteCargando" class="spinner-border spinner-border-sm"></span>
@@ -184,32 +185,43 @@
                   <i class="bi bi-x-circle"></i>
                 </button>
               </div>
+              <div class="sf-field-error" *ngIf="dniBusqueda && dniBusqueda.length !== 8">
+                <i class="bi bi-exclamation-circle"></i><span>Su campo debe estar en formato: DNI de 8 dígitos numéricos.</span>
+              </div>
               <small class="text-muted">Presiona Enter o haz clic en la lupa para buscar</small>
             </div>
             <div class="col-md-6">
-              <label class="form-label fw-semibold">Nombre del Cliente</label>
+              <label class="form-label fw-semibold">Nombre del Cliente <span class="sf-required" *ngIf="dniBusqueda">*</span><span class="sf-optional" *ngIf="!dniBusqueda">(opcional)</span></label>
               <input type="text" class="form-control shadow-sm" placeholder="Nombre del cliente"
-                [(ngModel)]="nombreCliente" [ngModelOptions]="{standalone: true}" [readonly]="!!clienteEncontrado">
+                [(ngModel)]="nombreCliente" [ngModelOptions]="{standalone: true}" [readonly]="!!clienteEncontrado"
+                [class.is-invalid]="dniBusqueda && !nombreCliente">
               <small *ngIf="clienteEncontrado" class="text-success">✓ Cliente encontrado en BD</small>
               <small *ngIf="!clienteEncontrado && nombreCliente && !buscarClienteCargando" class="text-info">
                 ℹ️ Datos obtenidos de RENIEC (verifica y registra)
               </small>
               <small *ngIf="dniBusqueda && !clienteEncontrado && !nombreCliente && !buscarClienteCargando"
                 class="text-warning">⚠ Cliente no encontrado, ingresa nombre manualmente</small>
+              <div class="sf-field-error" *ngIf="dniBusqueda && !nombreCliente && !buscarClienteCargando">
+                <i class="bi bi-exclamation-circle"></i><span>Falta el nombre del cliente: es obligatorio cuando se ingresa un DNI.</span>
+              </div>
             </div>
           </div>
 
           <!-- ===== TELÉFONO Y CORREO ===== -->
           <div class="row g-3 mt-2">
             <div class="col-md-6">
-              <label class="form-label fw-semibold">Teléfono</label>
+              <label class="form-label fw-semibold">Teléfono <span class="sf-optional">(opcional)</span></label>
               <input type="text" class="form-control shadow-sm" placeholder="Ej: 987654321"
                 [(ngModel)]="telefonoCliente" [ngModelOptions]="{standalone: true}">
             </div>
             <div class="col-md-6">
-              <label class="form-label fw-semibold">Correo Electrónico</label>
+              <label class="form-label fw-semibold">Correo Electrónico <span class="sf-optional">(opcional)</span></label>
               <input type="email" class="form-control shadow-sm" placeholder="cliente@ejemplo.com"
-                [(ngModel)]="emailCliente" [ngModelOptions]="{standalone: true}">
+                [(ngModel)]="emailCliente" [ngModelOptions]="{standalone: true}"
+                [class.is-invalid]="emailCliente && !emailCliente.includes('@')">
+              <div class="sf-field-error" *ngIf="emailCliente && !emailCliente.includes('@')">
+                <i class="bi bi-exclamation-circle"></i><span>Su campo debe estar en formato de correo válido (ej. cliente@ejemplo.com).</span>
+              </div>
             </div>
           </div>
           <hr>
@@ -224,9 +236,9 @@
               <option value="yape">Yape</option>
               <option value="transferencia">Transferencia</option>
             </select>
-            <div class="invalid-feedback"
+            <div class="sf-field-error"
               *ngIf="formRegistro.get('medioPago')?.invalid && formRegistro.get('medioPago')?.touched">
-              Selecciona un mǸtodo de pago.
+              <i class="bi bi-exclamation-circle"></i><span>Falta el medio de pago: selecciónelo de la lista.</span>
             </div>
           </div>
 

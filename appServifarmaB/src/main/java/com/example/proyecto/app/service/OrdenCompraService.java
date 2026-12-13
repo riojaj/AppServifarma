@@ -39,4 +39,16 @@ public interface OrdenCompraService {
 
     /** Umbral de meses de vigencia leído de parametros_sistema (RF31). */
     UmbralVencimientoResponse obtenerUmbralVencimiento();
+
+    /**
+     * Siguiente número de factura automático (F001-########), solo para vista
+     * previa en el formulario: la asignación definitiva ocurre en crearCompra.
+     */
+    String siguienteNumeroFactura();
+
+    /**
+     * Siguiente código de lote automático (estándar LOTE-año-secuencia), solo
+     * para vista previa en el formulario: el campo no es editable.
+     */
+    String siguienteCodigoLote();
 }

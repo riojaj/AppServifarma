@@ -5,11 +5,11 @@
       <p class="text-muted mb-0">Registre compras, recepcione mercadería y actualice lotes de inventario.</p>
     </div>
     <div class="btn-group">
-      <button class="btn" [class.btn-primary]="vista==='registrar'" [class.btn-outline-primary]="vista!=='registrar'" (click)="cambiarVista('registrar')">
-        <i class="bi bi-cart-plus me-1"></i>Nueva compra
-      </button>
       <button class="btn" [class.btn-primary]="vista==='recepcionar'" [class.btn-outline-primary]="vista!=='recepcionar'" (click)="cambiarVista('recepcionar')">
         <i class="bi bi-truck me-1"></i>Recepcionar
+      </button>
+      <button class="btn" [class.btn-primary]="vista==='registrar'" [class.btn-outline-primary]="vista!=='registrar'" (click)="cambiarVista('registrar')">
+        <i class="bi bi-cart-plus me-1"></i>Nueva compra
       </button>
     </div>
   </div>
@@ -19,25 +19,51 @@
     <div class="card-body p-4">
       <div class="row g-3 mb-4">
         <div class="col-md-4">
-          <label class="form-label fw-semibold">Proveedor <span class="text-danger">*</span></label>
-          <select class="form-select" [(ngModel)]="proveedorId">
-            <option [ngValue]="null">Seleccione proveedor...</option>
-            <option *ngFor="let p of proveedores" [ngValue]="p.id">{{ p.razonSocial }}</option>
-          </select>
+          <label class="form-label fw-semibold">Proveedor <span class="sf-required">*</span></label>
+          <div class="autocomplete-wrap">
+            <input type="text" class="form-control" [(ngModel)]="proveedorBusqueda"
+                   (input)="alEscribirProveedor()" (focus)="proveedorAbierto=true"
+                   (blur)="proveedorAbierto=false" (keydown)="alTeclarProveedor($event)"
+                   placeholder="Escriba para buscar el proveedor..." autocomplete="off"
+                   [class.is-invalid]="!proveedorSeleccionado && (proveedorBusqueda || formularioEnviado)">
+            <div class="autocomplete-list" *ngIf="proveedorAbierto && proveedoresVisibles.length">
+              <button type="button" class="autocomplete-item"
+                      *ngFor="let p of proveedoresVisibles; let i = index"
+                      [class.resaltado]="i === proveedorResaltado"
+                      (mousedown)="seleccionarProveedor(p)">
+                <span class="fw-semibold d-block">{{ p.razonSocial }}</span>
+                <small class="text-muted">
+                  <span *ngIf="p.ruc">RUC {{ p.ruc }}</span><span *ngIf="p.ruc && p.contacto"> · </span><span *ngIf="p.contacto">{{ p.contacto }}</span>
+                </small>
+              </button>
+            </div>
+            <div class="autocomplete-list" *ngIf="proveedorAbierto && proveedorBusqueda && !proveedoresVisibles.length">
+              <div class="autocomplete-vacio">Sin proveedores para esa búsqueda.</div>
+            </div>
+          </div>
+          <div class="sf-field-error" *ngIf="!proveedorSeleccionado && (proveedorBusqueda || formularioEnviado)">
+            <i class="bi bi-exclamation-circle"></i>
+            <span>Falta el proveedor: escriba el nombre y selecciónelo de la lista.</span>
+          </div>
+          <div class="form-text" *ngIf="proveedorSeleccionado && proveedorSeleccionado.ruc">
+            RUC {{ proveedorSeleccionado.ruc }}<span *ngIf="proveedorSeleccionado.contacto"> · {{ proveedorSeleccionado.contacto }}</span>
+          </div>
         </div>
         <div class="col-md-4">
-          <label class="form-label fw-semibold">N° Factura / Guía</label>
-          <input class="form-control" [(ngModel)]="numeroFactura" placeholder="Ej: F001-000245" maxlength="50">
+          <label class="form-label fw-semibold">N° Factura / Guía <span class="text-muted fw-normal">(automática)</span></label>
+          <input class="form-control bg-light" [(ngModel)]="numeroFactura" readonly tabindex="-1"
+                 [placeholder]="numeroFactura ? '' : 'Generando número automático...'">
+          <div class="form-text">Número asignado automáticamente por el sistema, no editable. Al registrar la compra se muestra el siguiente.</div>
         </div>
         <div class="col-md-4">
-          <label class="form-label fw-semibold">Notas</label>
+          <label class="form-label fw-semibold">Notas <span class="sf-optional">(opcional)</span></label>
           <input class="form-control" [(ngModel)]="notas" placeholder="Observación opcional">
         </div>
       </div>
 
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <h5 class="mb-0 fw-semibold">Detalle de productos</h5>
-        <button class="btn btn-sm btn-outline-primary" (click)="agregarLinea()"><i class="bi bi-plus-lg me-1"></i>Agregar línea</button>
+        <h5 class="mb-0 fw-semibold">Lotes de la compra</h5>
+        <button class="btn btn-sm btn-primary" (click)="abrirModalNuevoLote()"><i class="bi bi-plus-lg me-1"></i>Nuevo lote</button>
       </div>
 
       <div class="table-responsive">
@@ -45,46 +71,47 @@
           <thead class="table-light">
             <tr>
               <th style="min-width:220px">Producto *</th>
-              <th style="min-width:130px">Lote *</th>
+              <th style="min-width:130px">Código de lote</th>
               <th style="min-width:150px">Vencimiento *</th>
               <th style="width:110px">Cantidad *</th>
               <th style="width:140px">Costo unit. *</th>
               <th style="width:140px">Precio venta</th>
               <th style="width:120px">Subtotal</th>
-              <th style="width:50px"></th>
+              <th style="width:90px"></th>
             </tr>
           </thead>
           <tbody>
+            <tr *ngIf="!lineas.length">
+              <td colspan="8" class="text-muted text-center py-3">
+                Aún no hay lotes. Presione <strong>Nuevo lote</strong> para ingresar el primero.
+              </td>
+            </tr>
             <tr *ngFor="let l of lineas; let i = index">
+              <td class="fw-semibold">{{ l.productoNombre || '—' }}</td>
+              <td>{{ l.lote }}</td>
               <td>
-                <select class="form-select form-select-sm" [(ngModel)]="l.productoId" (change)="onProductoChange(l)">
-                  <option [ngValue]="0">Seleccionar...</option>
-                  <option *ngFor="let p of productos" [ngValue]="p.id">{{ p.nombre }}</option>
-                </select>
+                {{ l.fechaVencimiento | date:'dd/MM/yyyy' }}
+                <span *ngIf="vencimientoCorto(l.fechaVencimiento)" class="badge bg-danger ms-1">&lt;{{ umbralMeses }}m</span>
               </td>
-              <td><input class="form-control form-control-sm" [(ngModel)]="l.lote" placeholder="Lote" maxlength="50"></td>
-              <td>
-                <input type="date" class="form-control form-control-sm" [(ngModel)]="l.fechaVencimiento"
-                       [class.is-invalid]="vencimientoCorto(l.fechaVencimiento)">
-                <div class="invalid-feedback d-block" *ngIf="vencimientoCorto(l.fechaVencimiento)">
-                  Vence en menos de {{ umbralMeses }} meses. {{ esAdmin ? 'Se requiere confirmación.' : 'Requiere administrador.' }}
-                </div>
-              </td>
-              <td><input type="number" min="1" class="form-control form-control-sm" [(ngModel)]="l.cantidad"></td>
-              <td><input type="number" min="0.01" step="0.01" class="form-control form-control-sm" [(ngModel)]="l.costoUnitario"></td>
-              <td>
-                <input type="number" min="0" step="0.01" class="form-control form-control-sm" [(ngModel)]="l.precioVenta"
-                       [placeholder]="productoPrecioActual(l.productoId) | number:'1.2-2'">
-              </td>
+              <td>{{ l.cantidad }}</td>
+              <td>S/ {{ l.costoUnitario | number:'1.2-2' }}</td>
+              <td>{{ l.precioVenta ? ('S/ ' + (l.precioVenta | number:'1.2-2')) : '—' }}</td>
               <td class="fw-semibold">S/ {{ subtotal(l) | number:'1.2-2' }}</td>
               <td>
-                <button class="btn btn-sm btn-outline-danger" (click)="quitarLinea(i)" [disabled]="lineas.length===1" title="Quitar">
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="abrirModalEditarLote(i)" title="Editar lote">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="quitarLinea(i)" title="Quitar">
                   <i class="bi bi-trash"></i>
                 </button>
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+      <div class="sf-field-error" *ngIf="formularioEnviado && !lineas.length">
+        <i class="bi bi-exclamation-circle"></i>
+        <span>Falta agregar al menos un lote: presione <strong>Nuevo lote</strong>.</span>
       </div>
 
       <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
@@ -108,7 +135,10 @@
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <h5 class="mb-0 fw-semibold">Compras pendientes de recepción</h5>
-          <button class="btn btn-sm btn-outline-secondary" (click)="cargarComprasPendientes()"><i class="bi bi-arrow-clockwise"></i></button>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-primary" (click)="nuevoLoteDesdeRecepcion()"><i class="bi bi-plus-lg me-1"></i>Nuevo lote</button>
+            <button class="btn btn-sm btn-outline-secondary" (click)="cargarComprasPendientes()" title="Actualizar"><i class="bi bi-arrow-clockwise"></i></button>
+          </div>
         </div>
         <div *ngIf="cargando" class="text-center py-4"><div class="spinner-border text-primary"></div></div>
         <div *ngIf="!cargando && !comprasPendientes.length" class="text-muted py-3">No hay compras pendientes de recepción.</div>
@@ -234,6 +264,111 @@
             <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
             <i *ngIf="!guardando" class="bi bi-check2-circle me-1"></i>Confirmar recepción
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL NUEVO LOTE (centrado en pantalla) -->
+  <div class="lote-modal-overlay" *ngIf="loteModalAbierto && loteForm" (click)="cerrarModalLote()">
+    <div class="lote-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="lote-modal-header">
+        <h5 class="mb-0 fw-bold">
+          <i class="bi bi-box-seam me-2 text-primary"></i>{{ loteEditandoIndice !== null ? 'Editar lote' : 'Nuevo lote' }}
+        </h5>
+        <button type="button" class="btn-close" (click)="cerrarModalLote()" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="p-4">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Producto <span class="sf-required">*</span></label>
+          <div class="autocomplete-wrap">
+            <input type="text" class="form-control" [(ngModel)]="loteForm.productoBusqueda"
+                   (input)="alEscribirProducto(loteForm)" (focus)="loteForm.productoAbierto=true"
+                   (blur)="loteForm.productoAbierto=false" (keydown)="alTeclarProducto($event, loteForm)"
+                   placeholder="Escriba para buscar el producto..." autocomplete="off"
+                   [class.is-invalid]="!loteForm.productoId && (loteForm.productoBusqueda || loteModalEnviado)">
+            <div class="autocomplete-list" *ngIf="loteForm.productoAbierto && productosVisibles(loteForm).length">
+              <button type="button" class="autocomplete-item"
+                      *ngFor="let p of productosVisibles(loteForm); let pi = index"
+                      [class.resaltado]="pi === loteForm.productoResaltado"
+                      (mousedown)="seleccionarProducto(loteForm, p)">
+                <span class="fw-semibold d-block">{{ p.nombre }}</span>
+                <small class="text-muted">
+                  <span *ngIf="p.codigoBarras">{{ p.codigoBarras }}</span><span *ngIf="p.codigoBarras && (p.principioActivo || p.fabricanteNombre)"> · </span><span *ngIf="p.principioActivo">{{ p.principioActivo }}</span><span *ngIf="!p.principioActivo && p.fabricanteNombre">{{ p.fabricanteNombre }}</span>
+                </small>
+              </button>
+            </div>
+            <div class="autocomplete-list" *ngIf="loteForm.productoAbierto && loteForm.productoBusqueda && !productosVisibles(loteForm).length">
+              <div class="autocomplete-vacio">Sin productos para esa búsqueda.</div>
+            </div>
+          </div>
+          <div class="sf-field-error" *ngIf="!loteForm.productoId && (loteForm.productoBusqueda || loteModalEnviado)">
+            <i class="bi bi-exclamation-circle"></i>
+            <span>Falta el producto: escriba el nombre y selecciónelo de la lista.</span>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold">Código de lote <span class="text-muted fw-normal">(automático)</span></label>
+            <input type="text" class="form-control bg-light" [(ngModel)]="loteForm.lote" readonly tabindex="-1"
+                   [placeholder]="loteForm.lote ? '' : 'Generando código automático...'">
+            <div class="form-text">Estándar LOTE-AÑO-######, asignado por el sistema. No editable.</div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold">Vencimiento <span class="sf-required">*</span></label>
+            <input type="date" class="form-control" [(ngModel)]="loteForm.fechaVencimiento"
+                   [class.is-invalid]="(loteModalEnviado && !loteForm.fechaVencimiento) || vencimientoCorto(loteForm.fechaVencimiento)">
+            <div class="sf-field-error" *ngIf="loteModalEnviado && !loteForm.fechaVencimiento">
+              <i class="bi bi-exclamation-circle"></i><span>Falta la fecha de vencimiento (formato: dd/mm/aaaa).</span>
+            </div>
+            <div class="sf-field-error" *ngIf="loteForm.fechaVencimiento && mesesHasta(loteForm.fechaVencimiento)! < 0">
+              <i class="bi bi-exclamation-circle"></i><span>La fecha de vencimiento ya pasó: ingrese una fecha futura.</span>
+            </div>
+            <div class="sf-field-error" *ngIf="loteForm.fechaVencimiento && mesesHasta(loteForm.fechaVencimiento)! >= 0 && vencimientoCorto(loteForm.fechaVencimiento)">
+              <i class="bi bi-exclamation-circle"></i>
+              <span>Vence en menos de {{ umbralMeses }} meses. {{ esAdmin ? 'Se requiere confirmación.' : 'Requiere administrador.' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-4">
+            <label class="form-label fw-semibold">Cantidad <span class="sf-required">*</span></label>
+            <input type="number" min="1" class="form-control" [(ngModel)]="loteForm.cantidad"
+                   [class.is-invalid]="loteModalEnviado && (!loteForm.cantidad || loteForm.cantidad <= 0)">
+            <div class="sf-field-error" *ngIf="loteModalEnviado && (!loteForm.cantidad || loteForm.cantidad <= 0)">
+              <i class="bi bi-exclamation-circle"></i><span>Falta la cantidad: debe ser mayor a cero (ej. 10).</span>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label fw-semibold">Costo unit. <span class="sf-required">*</span></label>
+            <input type="number" min="0.01" step="0.01" class="form-control" [(ngModel)]="loteForm.costoUnitario"
+                   [class.is-invalid]="loteModalEnviado && (!loteForm.costoUnitario || loteForm.costoUnitario <= 0)">
+            <div class="sf-field-error" *ngIf="loteModalEnviado && (!loteForm.costoUnitario || loteForm.costoUnitario <= 0)">
+              <i class="bi bi-exclamation-circle"></i><span>Falta el costo unitario: debe ser mayor a cero (ej. 2.50).</span>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label fw-semibold">Precio venta <span class="sf-optional">(opcional)</span></label>
+            <input type="number" min="0" step="0.01" class="form-control" [(ngModel)]="loteForm.precioVenta"
+                   [class.is-invalid]="loteForm.precioVenta !== undefined && loteForm.precioVenta !== null && loteForm.precioVenta < 0"
+                   [placeholder]="productoPrecioActual(loteForm.productoId) | number:'1.2-2'">
+            <div class="sf-field-error" *ngIf="loteForm.precioVenta !== undefined && loteForm.precioVenta !== null && loteForm.precioVenta < 0">
+              <i class="bi bi-exclamation-circle"></i><span>El precio de venta no puede ser negativo.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center border-top pt-3">
+          <span class="text-muted small">Subtotal: <strong class="text-dark">S/ {{ subtotal(loteForm) | number:'1.2-2' }}</strong></span>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary" (click)="cerrarModalLote()">Cancelar</button>
+            <button type="button" class="btn btn-primary" (click)="guardarLoteModal()">
+              <i class="bi bi-check2-circle me-1"></i>{{ loteEditandoIndice !== null ? 'Guardar cambios' : 'Agregar lote' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>

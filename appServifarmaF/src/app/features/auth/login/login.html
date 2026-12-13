@@ -17,7 +17,7 @@
 
         <!-- Usuario -->
         <div class="mb-3">
-          <label for="usuario" class="form-label">Usuario</label>
+          <label for="usuario" class="form-label">Usuario <span class="sf-required">*</span></label>
           <div class="input-with-icon">
             <i class="bi bi-person"></i>
             <input
@@ -30,13 +30,17 @@
               autofocus
               autocomplete="username"
               placeholder="Ingrese su usuario"
+              [class.is-invalid]="loginForm.submitted && !loginData.usuario"
             >
+          </div>
+          <div class="sf-field-error" *ngIf="loginForm.submitted && !loginData.usuario">
+            <i class="bi bi-exclamation-circle"></i><span>Falta el usuario: es obligatorio para ingresar.</span>
           </div>
         </div>
 
         <!-- Contraseña -->
         <div class="mb-3">
-          <label for="contrasena" class="form-label">Contraseña</label>
+          <label for="contrasena" class="form-label">Contraseña <span class="sf-required">*</span></label>
           <div class="input-with-icon password-field">
             <i class="bi bi-lock"></i>
             <input
@@ -48,6 +52,7 @@
               required
               autocomplete="current-password"
               placeholder="Ingrese su contraseña"
+              [class.is-invalid]="loginForm.submitted && !loginData.contrasena"
             >
             <button
               type="button"
@@ -58,6 +63,9 @@
             >
               <i class="bi" [ngClass]="showPassword ? 'bi-eye-slash' : 'bi-eye'"></i>
             </button>
+          </div>
+          <div class="sf-field-error" *ngIf="loginForm.submitted && !loginData.contrasena">
+            <i class="bi bi-exclamation-circle"></i><span>Falta la contraseña: es obligatoria para ingresar.</span>
           </div>
         </div>
 

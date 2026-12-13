@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -15,7 +15,12 @@ import { UbicacionService } from '../../../core/services/ubicacion';
 
 interface LineaForm extends RegistroCompraLineaRequest {
   productoNombre: string;
+  productoBusqueda: string;
+  productoAbierto: boolean;
+  productoResaltado: number;
 }
+
+const MAX_SUGERENCIAS = 12;
 
 @Component({
   selector: 'app-registro-compra',
@@ -25,7 +30,7 @@ interface LineaForm extends RegistroCompraLineaRequest {
   styleUrls: ['./registro-compra.css']
 })
 export class RegistroCompraComponent implements OnInit {
-  vista: 'registrar' | 'recepcionar' = 'registrar';
+  vista: 'registrar' | 'recepcionar' = 'recepcionar';
   cargando = false;
   guardando = false;
   umbralMeses = 6;
@@ -36,6 +41,10 @@ export class RegistroCompraComponent implements OnInit {
   compraSeleccionada: OrdenCompra | null = null;
 
   proveedorId: number | null = null;
+  proveedorSeleccionado: Proveedor | null = null;
+  proveedorBusqueda = '';
+  proveedorAbierto = false;
+  proveedorResaltado = 0;
   numeroFactura = '';
   notas = '';
   lineas: LineaForm[] = [];
@@ -45,6 +54,12 @@ export class RegistroCompraComponent implements OnInit {
   recepcionUbicaciones: Record<number, number | null> = {};
   recepcionRepartoActivo: Record<number, boolean> = {};
   recepcionDistribuciones: Record<number, UbicacionCantidad[]> = {};
+  loteModalAbierto = false;
+  loteEditandoIndice: number | null = null;
+  loteForm: LineaForm | null = null;
+  formularioEnviado = false;
+  loteModalEnviado = false;
+  siguienteSecuenciaLote: number | null = null;
 
   constructor(
     private ordenCompraService: OrdenCompraService,
@@ -59,7 +74,52 @@ export class RegistroCompraComponent implements OnInit {
     this.cargarCatalogos();
     this.cargarUmbral();
     this.cargarUbicacionesActivas();
-    this.agregarLinea();
+    this.cargarSiguienteFactura();
+    this.cargarSiguienteCodigoLote();
+    this.cargarComprasPendientes();
+  }
+
+  @HostListener('document:keydown.escape')
+  cerrarModalConEscape(): void {
+    if (this.loteModalAbierto) this.cerrarModalLote();
+  }
+
+  cargarSiguienteFactura(): void {
+    this.ordenCompraService.obtenerSiguienteFactura().subscribe({
+      next: (r) => { this.numeroFactura = r?.numeroFactura || ''; this.cdr.detectChanges(); },
+      error: () => { this.numeroFactura = ''; }
+    });
+  }
+
+  cargarSiguienteCodigoLote(): void {
+    this.ordenCompraService.obtenerSiguienteCodigoLote().subscribe({
+      next: (r) => {
+        this.siguienteSecuenciaLote = this.secuenciaDeCodigoLote(r?.codigoLote);
+        this.cdr.detectChanges();
+      },
+      error: () => { this.siguienteSecuenciaLote = null; }
+    });
+  }
+
+  private secuenciaDeCodigoLote(codigo: string | null | undefined): number | null {
+    const m = /^LOTE-\d{4}-(\d+)$/.exec((codigo || '').trim());
+    return m ? Number(m[1]) : null;
+  }
+
+  private formatoCodigoLote(secuencia: number): string {
+    return `LOTE-${new Date().getFullYear()}-${String(secuencia).padStart(6, '0')}`;
+  }
+
+  /** Código propuesto para un lote nuevo: nunca repite uno ya agregado en el formulario. */
+  private proponerCodigoLote(): string {
+    if (this.siguienteSecuenciaLote === null) return '';
+    const existentes = this.lineas
+      .map(l => this.secuenciaDeCodigoLote(l.lote))
+      .filter((n): n is number => n !== null);
+    const secuencia = existentes.length
+      ? Math.max(this.siguienteSecuenciaLote, Math.max(...existentes) + 1)
+      : this.siguienteSecuenciaLote;
+    return this.formatoCodigoLote(secuencia);
   }
 
   cargarUbicacionesActivas(): void {
@@ -112,15 +172,165 @@ export class RegistroCompraComponent implements OnInit {
     if (v === 'recepcionar') this.cargarComprasPendientes();
   }
 
-  agregarLinea(): void {
-    this.lineas.push({
-      productoId: 0, productoNombre: '', lote: '', fechaVencimiento: '',
+  crearLineaVacia(): LineaForm {
+    return {
+      productoId: 0, productoNombre: '', productoBusqueda: '', productoAbierto: false,
+      productoResaltado: 0, lote: '', fechaVencimiento: '',
       cantidad: 1, costoUnitario: 0, precioVenta: undefined
-    });
+    };
+  }
+
+  agregarLinea(): void {
+    this.lineas.push(this.crearLineaVacia());
+  }
+
+  // ------------------------------------------- modal "Nuevo lote" (centrado)
+
+  abrirModalNuevoLote(): void {
+    this.loteModalEnviado = false;
+    this.loteForm = this.crearLineaVacia();
+    this.loteForm.lote = this.proponerCodigoLote();
+    this.loteEditandoIndice = null;
+    this.loteModalAbierto = true;
+  }
+
+  nuevoLoteDesdeRecepcion(): void {
+    this.cambiarVista('registrar');
+    this.abrirModalNuevoLote();
+  }
+
+  abrirModalEditarLote(i: number): void {
+    this.loteModalEnviado = false;
+    this.loteForm = { ...this.lineas[i], productoAbierto: false };
+    this.loteEditandoIndice = i;
+    this.loteModalAbierto = true;
+  }
+
+  cerrarModalLote(): void {
+    this.loteModalEnviado = false;
+    this.loteModalAbierto = false;
+    this.loteEditandoIndice = null;
+    this.loteForm = null;
+  }
+
+  guardarLoteModal(): void {
+    if (!this.loteForm) return;
+    this.loteModalEnviado = true;
+    const error = this.validarLinea(this.loteForm);
+    if (error) { this.mostrarError(error); return; }
+    const linea: LineaForm = { ...this.loteForm, lote: this.loteForm.lote.trim(), productoAbierto: false };
+    if (this.loteEditandoIndice !== null) {
+      this.lineas[this.loteEditandoIndice] = linea;
+    } else {
+      this.lineas.push(linea);
+    }
+    this.cerrarModalLote();
+    this.cdr.detectChanges();
+  }
+
+  // ------------------------------------------------- autocompletado proveedor / producto
+
+  private normalizarTexto(valor: string | null | undefined): string {
+    return (valor || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  private coincide(texto: string, ...campos: Array<string | null | undefined>): boolean {
+    return campos.some(c => this.normalizarTexto(c).includes(texto));
+  }
+
+  get proveedoresVisibles(): Proveedor[] {
+    const q = this.normalizarTexto(this.proveedorBusqueda);
+    const filtrados = !q
+      ? this.proveedores
+      : this.proveedores.filter(p => this.coincide(q, p.razonSocial, p.ruc, p.contacto, p.email, p.region));
+    return filtrados.slice(0, MAX_SUGERENCIAS);
+  }
+
+  alEscribirProveedor(): void {
+    this.proveedorAbierto = true;
+    this.proveedorResaltado = 0;
+    if (this.proveedorBusqueda !== this.proveedorSeleccionado?.razonSocial) {
+      this.proveedorSeleccionado = null;
+      this.proveedorId = null;
+    }
+  }
+
+  seleccionarProveedor(p: Proveedor): void {
+    this.proveedorSeleccionado = p;
+    this.proveedorId = p.id ?? null;
+    this.proveedorBusqueda = p.razonSocial;
+    this.proveedorAbierto = false;
+    this.proveedorResaltado = 0;
+  }
+
+  alTeclarProveedor(event: KeyboardEvent): void {
+    const visibles = this.proveedoresVisibles;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.proveedorAbierto = true;
+      if (!visibles.length) return;
+      const paso = event.key === 'ArrowDown' ? 1 : -1;
+      this.proveedorResaltado = (this.proveedorResaltado + paso + visibles.length) % visibles.length;
+    } else if (event.key === 'Enter' && this.proveedorAbierto && visibles[this.proveedorResaltado]) {
+      event.preventDefault();
+      this.seleccionarProveedor(visibles[this.proveedorResaltado]);
+    } else if (event.key === 'Escape') {
+      this.proveedorAbierto = false;
+    }
+  }
+
+  productosVisibles(linea: LineaForm): Producto[] {
+    const q = this.normalizarTexto(linea.productoBusqueda);
+    const filtrados = !q
+      ? this.productos
+      : this.productos.filter(p =>
+          this.coincide(q, p.nombre, p.codigoBarras, p.principioActivo, p.fabricanteNombre, p.categoriaNombre));
+    return filtrados.slice(0, MAX_SUGERENCIAS);
+  }
+
+  hayAutocompleteAbierto(): boolean {
+    return this.proveedorAbierto || this.lineas.some(l => l.productoAbierto) || !!this.loteForm?.productoAbierto;
+  }
+
+  alEscribirProducto(linea: LineaForm): void {
+    linea.productoAbierto = true;
+    linea.productoResaltado = 0;
+    if (linea.productoBusqueda !== linea.productoNombre) {
+      linea.productoId = 0;
+      linea.productoNombre = '';
+    }
+  }
+
+  seleccionarProducto(linea: LineaForm, p: Producto): void {
+    linea.productoId = p.id ?? 0;
+    linea.productoNombre = p.nombre;
+    linea.productoBusqueda = p.nombre;
+    linea.productoAbierto = false;
+    linea.productoResaltado = 0;
+    this.onProductoChange(linea);
+  }
+
+  alTeclarProducto(event: KeyboardEvent, linea: LineaForm): void {
+    const visibles = this.productosVisibles(linea);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      linea.productoAbierto = true;
+      if (!visibles.length) return;
+      const paso = event.key === 'ArrowDown' ? 1 : -1;
+      linea.productoResaltado = (linea.productoResaltado + paso + visibles.length) % visibles.length;
+    } else if (event.key === 'Enter' && linea.productoAbierto && visibles[linea.productoResaltado]) {
+      event.preventDefault();
+      this.seleccionarProducto(linea, visibles[linea.productoResaltado]);
+    } else if (event.key === 'Escape') {
+      linea.productoAbierto = false;
+    }
   }
 
   quitarLinea(i: number): void {
-    if (this.lineas.length === 1) return;
     this.lineas.splice(i, 1);
   }
 
@@ -156,6 +366,7 @@ export class RegistroCompraComponent implements OnInit {
   }
 
   registrarCompra(): void {
+    this.formularioEnviado = true;
     const error = this.validarFormulario();
     if (error) { this.mostrarError(error); return; }
 
@@ -182,12 +393,17 @@ export class RegistroCompraComponent implements OnInit {
       }).subscribe({
         next: (oc) => {
           this.guardando = false;
-          Swal.fire({ icon: 'success', title: 'Compra registrada', text: `Compra ${oc.numero || ''} registrada correctamente.` });
+          Swal.fire({
+            icon: 'success', title: 'Compra registrada',
+            text: `Compra ${oc.numero || ''} registrada correctamente. Factura/guía: ${oc.numeroFactura || 'automática'}.`
+          });
           this.limpiarFormulario();
           this.cdr.detectChanges();
         },
         error: (err) => {
           this.guardando = false;
+          this.cargarSiguienteFactura();
+          this.cargarSiguienteCodigoLote();
           this.mostrarError(err?.error?.mensaje || 'No se pudo registrar la compra.');
         }
       });
@@ -204,31 +420,43 @@ export class RegistroCompraComponent implements OnInit {
     ejecutar();
   }
 
+  private validarLinea(l: LineaForm): string | null {
+    if (!l.productoId) return 'Seleccione un producto.';
+    // El código de lote es automático (LOTE-año-secuencia) y no editable:
+    // si la vista previa no cargó, el backend lo genera al registrar.
+    if (!l.fechaVencimiento) return 'Ingrese la fecha de vencimiento.';
+    if (this.mesesHasta(l.fechaVencimiento)! < 0) return 'La fecha de vencimiento ya pasó.';
+    if (!l.cantidad || Number(l.cantidad) <= 0) return 'La cantidad debe ser mayor a cero.';
+    if (!l.costoUnitario || Number(l.costoUnitario) <= 0) return 'El costo unitario debe ser mayor a cero.';
+    if (l.precioVenta !== undefined && l.precioVenta !== null && Number(l.precioVenta) < 0) {
+      return 'El precio de venta no puede ser negativo.';
+    }
+    return null;
+  }
+
   validarFormulario(): string | null {
-    if (!this.proveedorId) return 'Seleccione un proveedor.';
-    if (!this.lineas.length) return 'Agregue al menos un producto.';
+    if (!this.proveedorId || !this.proveedorSeleccionado) return 'Escriba el nombre del proveedor y selecciónelo de la lista.';
+    if (!this.lineas.length) return 'Agregue al menos un lote con el botón "Nuevo lote".';
     for (let i = 0; i < this.lineas.length; i++) {
-      const l = this.lineas[i];
-      const n = i + 1;
-      if (!l.productoId) return `Línea ${n}: seleccione un producto.`;
-      if (!l.lote?.trim()) return `Línea ${n}: ingrese el código de lote.`;
-      if (!l.fechaVencimiento) return `Línea ${n}: ingrese la fecha de vencimiento.`;
-      if (this.mesesHasta(l.fechaVencimiento)! < 0) return `Línea ${n}: la fecha de vencimiento ya pasó.`;
-      if (!l.cantidad || Number(l.cantidad) <= 0) return `Línea ${n}: la cantidad debe ser mayor a cero.`;
-      if (!l.costoUnitario || Number(l.costoUnitario) <= 0) return `Línea ${n}: el costo unitario debe ser mayor a cero.`;
-      if (l.precioVenta !== undefined && l.precioVenta !== null && Number(l.precioVenta) < 0) {
-        return `Línea ${n}: el precio de venta no puede ser negativo.`;
-      }
+      const error = this.validarLinea(this.lineas[i]);
+      if (error) return `Lote ${i + 1}: ${error}`;
     }
     return null;
   }
 
   limpiarFormulario(): void {
+    this.formularioEnviado = false;
     this.proveedorId = null;
+    this.proveedorSeleccionado = null;
+    this.proveedorBusqueda = '';
+    this.proveedorAbierto = false;
+    this.proveedorResaltado = 0;
     this.numeroFactura = '';
     this.notas = '';
     this.lineas = [];
-    this.agregarLinea();
+    this.cerrarModalLote();
+    this.cargarSiguienteFactura();
+    this.cargarSiguienteCodigoLote();
   }
 
   cargarComprasPendientes(): void {

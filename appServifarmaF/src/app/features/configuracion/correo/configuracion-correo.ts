@@ -654,6 +654,28 @@ export class ConfiguracionCorreoComponent implements OnInit, OnDestroy {
     return errores;
   }
 
+  /** Error inline bajo el campo: solo tras un intento de guardar (errores no vacío). */
+  campoInvalido(campo: 'host' | 'puerto' | 'usuario' | 'remitente' | 'reintentos' | 'intervalo' | 'horaResumen' | 'password'): boolean {
+    if (!this.errores.length) return false;
+    const host = this.config.host?.trim() ?? '';
+    const remitente = this.config.remitente?.trim() ?? '';
+    const usuario = this.config.usuario?.trim() ?? '';
+    const puerto = Number(this.config.puerto);
+    const reintentos = Number(this.config.reintentos);
+    const intervalo = Number(this.config.intervaloReintentoMin);
+    switch (campo) {
+      case 'host': return !host || !/^[a-zA-Z0-9]([a-zA-Z0-9\-.]*[a-zA-Z0-9])?$/.test(host);
+      case 'puerto': return !Number.isInteger(puerto) || puerto < 1 || puerto > 65535;
+      case 'usuario': return this.config.activo && !usuario;
+      case 'remitente': return !remitente ? this.config.activo : !this.emailValido(remitente);
+      case 'reintentos': return !Number.isInteger(reintentos) || reintentos < 0 || reintentos > 20;
+      case 'intervalo': return !Number.isInteger(intervalo) || intervalo < 1 || intervalo > 1440;
+      case 'horaResumen': return !this.horaValida(this.horaResumen);
+      case 'password': return (this.editandoPassword && !this.passwordNueva.trim())
+        || (this.config.activo && !this.config.passwordConfigurada && !this.passwordNueva.trim());
+    }
+  }
+
   private emailValido(valor: string): boolean {
     return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(valor);
   }

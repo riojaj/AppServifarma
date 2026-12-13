@@ -351,9 +351,13 @@
           </div>
 
           <div class="dev-campo mt-3" *ngIf="motivoSeleccionado === 'Otro'">
-            <label for="motivoOtro">Describe el motivo</label>
+            <label for="motivoOtro">Describe el motivo <span class="dev-requerido sf-required">*</span></label>
             <textarea id="motivoOtro" class="form-control" rows="2" maxlength="255"
-              placeholder="Escribe el motivo de la devolución" [(ngModel)]="motivoOtro"></textarea>
+              placeholder="Escribe el motivo de la devolución" [(ngModel)]="motivoOtro"
+              [class.is-invalid]="!motivoOtro.trim()"></textarea>
+            <div class="sf-field-error" *ngIf="!motivoOtro.trim()">
+              <i class="bi bi-exclamation-circle"></i><span>Falta describir el motivo de la devolución (máx. 255 caracteres).</span>
+            </div>
             <small class="dev-contador" [class.dev-contador-excedido]="motivoOtro.length > 255">
               {{ motivoOtro.length }}/255
             </small>

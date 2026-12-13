@@ -66,8 +66,8 @@
               <thead>
                 <tr>
                   <th>Producto</th>
-                  <th class="right">Cantidad</th>
-                  <th class="right">Precio unit.</th>
+                  <th class="right">Cantidad <span class="sf-required">*</span></th>
+                  <th class="right">Precio unit. <span class="sf-required">*</span></th>
                   <th class="right">Subtotal</th>
                 </tr>
               </thead>
@@ -76,14 +76,22 @@
                   <td class="prod-name">{{ d.productoNombre }}</td>
                   <td class="right">
                     <input *ngIf="editable" type="number" min="0" step="1" class="field"
-                           [(ngModel)]="d.cantidad" (ngModelChange)="onCambio(d)">
+                           [(ngModel)]="d.cantidad" (ngModelChange)="onCambio(d)"
+                           [class.is-invalid]="!d.cantidad || d.cantidad <= 0">
+                    <div class="sf-field-error" *ngIf="editable && (!d.cantidad || d.cantidad <= 0)">
+                      <i class="bi bi-exclamation-circle"></i><span>Debe ser mayor a cero.</span>
+                    </div>
                     <span *ngIf="!editable" class="fw-semibold">{{ d.cantidad }}</span>
                   </td>
                   <td class="right">
                     <div *ngIf="editable" class="money-field">
                       <span>S/</span>
                       <input type="number" min="0" step="0.01" class="field"
-                             [(ngModel)]="d.precio" (ngModelChange)="onCambio(d)">
+                             [(ngModel)]="d.precio" (ngModelChange)="onCambio(d)"
+                             [class.is-invalid]="d.precio == null || d.precio < 0">
+                      <div class="sf-field-error" *ngIf="d.precio == null || d.precio < 0">
+                        <i class="bi bi-exclamation-circle"></i><span>Debe ser mayor o igual a cero.</span>
+                      </div>
                     </div>
                     <span *ngIf="!editable">S/ {{ d.precio | number:'1.2-2' }}</span>
                   </td>
@@ -101,7 +109,7 @@
 
         <section class="card-box notas">
           <div class="card-head">
-            <h3><i class="bi bi-chat-left-text"></i> Notas para el proveedor</h3>
+            <h3><i class="bi bi-chat-left-text"></i> Notas para el proveedor <span class="sf-optional">(opcional)</span></h3>
           </div>
           <div class="notas-body">
             <textarea rows="3" class="textarea"

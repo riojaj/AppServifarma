@@ -19,4 +19,7 @@ public interface OrdenCompraRepository extends JpaRepository<OrdenCompra, Intege
      * UNIQUE en la base de datos para poder admitir facturas con varios productos.)
      */
     boolean existsByProveedorIdAndNumeroFactura(Integer proveedorId, String numeroFactura);
+
+    /** Última orden creada: sirve para calcular la siguiente factura automática. */
+    java.util.Optional<OrdenCompra> findTopByOrderByIdDesc();
 }
