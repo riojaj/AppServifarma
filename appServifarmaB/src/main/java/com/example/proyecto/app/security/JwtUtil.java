@@ -31,6 +31,27 @@ public class JwtUtil {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Permite aplicar en caliente un nuevo tiempo de expiración (módulo de
+     * Configuraciones Dinámicas). El cambio solo afecta a los tokens emitidos
+     * a partir de ese momento.
+     *
+     * @param expiracionMs nueva expiración en milisegundos
+     */
+    public void actualizarExpiracion(long expiracionMs) {
+        if (expiracionMs > 0) {
+            this.expiration = expiracionMs;
+        }
+    }
+
+    /**
+     * Expiración vigente configurada para los tokens (en milisegundos).
+     * Se usa para alinear {@code fechaExpiracion} de la sesión con el JWT.
+     */
+    public long getExpirationMillis() {
+        return expiration;
+    }
+
     // ==============================
     // GENERACIÓN DE TOKENS (AHORA CON userId)
     // ==============================

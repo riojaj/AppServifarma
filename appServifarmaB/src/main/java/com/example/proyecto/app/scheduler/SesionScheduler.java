@@ -23,6 +23,9 @@ public class SesionScheduler {
     @Scheduled(cron = "0 * * * * ?") // Cada minuto
     @Transactional
     public void cerrarSesionesInactivas() {
+        // Primero invalidamos las sesiones cuya fecha de expiración ya pasó.
+        sesionRepository.invalidarSesionesExpiradas(LocalDateTime.now());
+
         Integer minutos = configService.getValorInteger("tiempo_inactividad_minutos");
         if (minutos == null || minutos <= 0)
             return;
@@ -43,8 +46,10 @@ public class SesionScheduler {
         LocalTime horaActual = LocalTime.of(ahora.getHour(), ahora.getMinute());
 
         if (horasCierre.contains(horaActual)) {
-            sesionRepository.cerrarSesionesDeVendedores();
-            log.info("🔒 Cierre de turno ejecutado a las {}", horaActual);
+            // El cierre de turno invalida todas las sesiones activas para que
+            // cada usuario vuelva a autenticarse (incluido el administrador).
+            sesionRepository.cerrarTodasLasSesionesActivas();
+            log.info("🔒 Cierre de turno ejecutado a las {}: todas las sesiones fueron cerradas", horaActual);
         }
     }
 }

@@ -6,23 +6,178 @@
       <h2 class="fw-bold mb-0 titulo-principal">
         <i class="bi bi-gear-fill me-2" style="color: #2563eb;"></i> Configuración
       </h2>
-      <p class="text-muted small mb-0">Administra la seguridad del sistema y el envío de correos</p>
+      <p class="text-muted small mb-0">Administra la seguridad del sistema, el envío de correos y las API keys</p>
     </div>
   </div>
 
   <!-- ======== PESTAÑAS ======== -->
   <ul class="nav nav-tabs configuracion-tabs mb-4">
     <li class="nav-item">
-      <a class="nav-link" routerLink="/configuracion/seguridad" routerLinkActive="active">
-        <i class="bi bi-shield-lock me-1"></i> Seguridad
-      </a>
+      <button type="button" class="nav-link" [class.active]="seccionActiva === 'general'"
+              (click)="cambiarSeccion('general')">
+        <i class="bi bi-building me-1"></i> General
+      </button>
     </li>
     <li class="nav-item">
-      <a class="nav-link" routerLink="/configuracion/correo" routerLinkActive="active">
+      <button type="button" class="nav-link" [class.active]="seccionActiva === 'seguridad'"
+              (click)="cambiarSeccion('seguridad')">
+        <i class="bi bi-shield-lock me-1"></i> Seguridad
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link" [class.active]="seccionActiva === 'correo'"
+              (click)="cambiarSeccion('correo')">
         <i class="bi bi-envelope-at me-1"></i> Correo
-      </a>
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link" [class.active]="seccionActiva === 'apiKeys'"
+              (click)="cambiarSeccion('apiKeys')">
+        <i class="bi bi-key me-1"></i> Correo y API Keys
+      </button>
     </li>
   </ul>
+
+  <!-- ============================================================
+       PESTAÑA: DATOS GENERALES DE LA EMPRESA
+       ============================================================ -->
+  <ng-container *ngIf="seccionActiva === 'general'">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+      <div>
+        <h4 class="fw-bold mb-0">Datos generales</h4>
+        <p class="text-muted small mb-0">
+          Información de la empresa usada en reportes, comprobantes y tickets
+        </p>
+      </div>
+      <button class="btn-seguridad-recargar" (click)="cargarGeneral()"
+              [disabled]="cargandoGeneral || guardandoGeneral">
+        <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargandoGeneral}"></i>
+        {{ cargandoGeneral ? 'Cargando...' : 'Recargar' }}
+      </button>
+    </div>
+
+    <div *ngIf="cargandoGeneral" class="row g-4">
+      <div class="col-md-12"><div class="skeleton-card"></div></div>
+    </div>
+
+    <div *ngIf="!cargandoGeneral && errorGeneral" class="text-center py-5">
+      <i class="bi bi-exclamation-triangle display-4 text-warning d-block mb-3"></i>
+      <h5 class="fw-bold">No se pudo cargar la configuración general</h5>
+      <p class="text-muted">{{ errorGeneral }}</p>
+      <button class="btn-seguridad-guardar mt-3" (click)="cargarGeneral()">
+        <i class="bi bi-arrow-clockwise me-1"></i> Reintentar
+      </button>
+    </div>
+
+    <form #formGeneral="ngForm" *ngIf="!cargandoGeneral && !errorGeneral" (ngSubmit)="guardarGeneral()">
+      <div class="row g-4">
+        <div class="col-md-12">
+          <div class="card seccion-card shadow-sm border-0 rounded-4">
+            <div class="card-body p-4">
+              <div class="seccion-header d-flex align-items-center gap-3 mb-3">
+                <div class="seccion-icono"><i class="bi bi-shop"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-0">Datos de la empresa</h6>
+                  <p class="text-muted small mb-0">
+                    Se reflejan en reportes, comprobantes electrónicos y tickets de venta
+                  </p>
+                </div>
+              </div>
+
+              <div class="row g-3">
+                <div class="col-md-8">
+                  <label class="form-label fw-semibold">Razón social <span class="sf-required">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-building"></i></span>
+                    <input type="text" class="form-control" name="razonSocial" required maxlength="100"
+                           [(ngModel)]="general.razonSocial" [disabled]="guardandoGeneral">
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">RUC <span class="sf-required">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-credit-card-2-front"></i></span>
+                    <input type="text" class="form-control" name="ruc" required maxlength="11"
+                           pattern="[0-9]{11}" inputmode="numeric"
+                           [(ngModel)]="general.ruc" [disabled]="guardandoGeneral">
+                  </div>
+                  <small class="text-muted">Exactamente 11 dígitos</small>
+                </div>
+
+                <div class="col-md-12">
+                  <label class="form-label fw-semibold">Dirección fiscal <span class="sf-required">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-geo-alt"></i></span>
+                    <input type="text" class="form-control" name="direccionFiscal" required maxlength="200"
+                           [(ngModel)]="general.direccionFiscal" [disabled]="guardandoGeneral">
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">Moneda <span class="sf-required">*</span></label>
+                  <select class="form-select" name="moneda" required
+                          [(ngModel)]="general.moneda" [disabled]="guardandoGeneral">
+                    <option value="PEN">Soles (PEN)</option>
+                    <option value="USD">Dólares (USD)</option>
+                  </select>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">IGV (%) <span class="sf-required">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-percent"></i></span>
+                    <input type="number" class="form-control" name="igv" required min="0" max="100"
+                           [(ngModel)]="general.igv" [disabled]="guardandoGeneral">
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">Días límite para devoluciones <span class="sf-required">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-arrow-return-left"></i></span>
+                    <input type="number" class="form-control" name="diasDevolucion" required min="1" max="365"
+                           [(ngModel)]="general.diasLimiteDevolucion" [disabled]="guardandoGeneral">
+                  </div>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Impresora de tickets <span class="sf-required">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-printer"></i></span>
+                    <input type="text" class="form-control" name="impresora" required maxlength="100"
+                           [(ngModel)]="general.impresoraTicket" [disabled]="guardandoGeneral">
+                  </div>
+                  <small class="text-muted">Nombre configurado de la impresora térmica</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 d-flex flex-wrap gap-2">
+        <button type="submit" class="btn-seguridad-guardar"
+                [disabled]="guardandoGeneral || formGeneral.invalid">
+          <span *ngIf="guardandoGeneral" class="spinner-border spinner-border-sm me-2"></span>
+          <i *ngIf="!guardandoGeneral" class="bi bi-save me-1"></i>
+          {{ guardandoGeneral ? 'Guardando...' : 'Guardar datos' }}
+        </button>
+        <button type="button" class="btn-seguridad-recargar-secundario"
+                (click)="cargarGeneral()" [disabled]="guardandoGeneral">
+          <i class="bi bi-arrow-clockwise me-1"></i> Recargar
+        </button>
+      </div>
+    </form>
+
+    <div class="alert-seguridad mt-4" *ngIf="!cargandoGeneral && !errorGeneral">
+      <i class="bi bi-info-circle me-2"></i>
+      <strong>Nota:</strong> estos datos se aplican de inmediato a reportes, comprobantes y tickets.
+      No requieren reiniciar el servidor.
+    </div>
+
+  </ng-container>
 
   <ng-container *ngIf="seccionActiva === 'seguridad'">
 
@@ -90,14 +245,17 @@
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-clock"></i></span>
                 <input type="text" class="form-control" [(ngModel)]="config.horas_cierre_turno"
-                       name="horas" placeholder="13,18" required [disabled]="operacionEnCurso"
+                       name="horas" placeholder="13:00,18:00" required [disabled]="operacionEnCurso"
                        #horasField="ngModel"
                        [class.is-invalid]="horasField.invalid && (horasField.touched || formConfig.submitted)">
               </div>
               <div class="sf-field-error" *ngIf="horasField.invalid && (horasField.touched || formConfig.submitted)">
-                <i class="bi bi-exclamation-circle"></i><span>Faltan las horas de cierre: su campo debe estar en formato 24h separado por comas (ej. 13,18).</span>
+                <i class="bi bi-exclamation-circle"></i><span>Faltan las horas de cierre: su campo debe tener formato HH:MM separado por comas (ej. 13:00,18:00).</span>
               </div>
-              <small class="text-muted">Horas (formato 24h) separadas por coma. Ej: 13,18</small>
+              <small class="text-muted">
+                Horas (formato 24h) separadas por coma. Ej: 13:00,18:00. Al llegar a estas horas
+                se cierran todas las sesiones activas para el cambio de turno.
+              </small>
             </div>
           </div>
         </div>
@@ -124,9 +282,206 @@
   <!-- ======== INFORMACIÓN ADICIONAL ======== -->
   <div class="alert-seguridad mt-4" *ngIf="!cargando && !errorCarga">
     <i class="bi bi-info-circle me-2"></i>
-    <strong>Nota:</strong> Los cambios se aplicarán inmediatamente para nuevos inicios de sesión y para el control de inactividad.
-    Los usuarios con sesiones activas no se verán afectados hasta que reinicien su sesión.
+    <strong>Nota:</strong> Al guardar se solicitará tu contraseña actual y un código de 6 dígitos enviado a tu correo.
+    Los cambios se aplican sin reiniciar el servidor.
   </div>
+
+  </ng-container>
+
+  <!-- ============================================================
+       PESTAÑA: CORREO Y API KEYS (CONFIGURACIONES DINÁMICAS)
+       ============================================================ -->
+  <ng-container *ngIf="seccionActiva === 'apiKeys'">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+      <div>
+        <h4 class="fw-bold mb-0">Correo y API Keys</h4>
+        <p class="text-muted small mb-0">
+          Edita credenciales y parámetros sin reiniciar el servidor.
+          Al guardar se exige doble verificación (contraseña + código por correo).
+        </p>
+      </div>
+      <button class="btn-seguridad-recargar" (click)="cargarDinamicas()" [disabled]="cargandoDinamicas || guardandoDinamicas">
+        <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargandoDinamicas}"></i>
+        {{ cargandoDinamicas ? 'Cargando...' : 'Recargar' }}
+      </button>
+    </div>
+
+    <div *ngIf="cargandoDinamicas" class="row g-4">
+      <div class="col-md-12"><div class="skeleton-card"></div></div>
+    </div>
+
+    <div *ngIf="!cargandoDinamicas && errorDinamicas" class="text-center py-5">
+      <i class="bi bi-exclamation-triangle display-4 text-warning d-block mb-3"></i>
+      <h5 class="fw-bold">No se pudieron cargar las configuraciones</h5>
+      <p class="text-muted">{{ errorDinamicas }}</p>
+      <button class="btn-seguridad-guardar mt-3" (click)="cargarDinamicas()">
+        <i class="bi bi-arrow-clockwise me-1"></i> Reintentar
+      </button>
+    </div>
+
+    <div *ngIf="!cargandoDinamicas && !errorDinamicas" class="row g-4">
+
+      <!-- ======== CORREO SMTP ======== -->
+      <div class="col-md-12">
+        <div class="card seccion-card shadow-sm border-0 rounded-4">
+          <div class="card-body p-4">
+            <div class="seccion-header d-flex align-items-center gap-3 mb-3">
+              <div class="seccion-icono"><i class="bi bi-envelope-gear"></i></div>
+              <div>
+                <h6 class="fw-bold mb-0">Correo SMTP</h6>
+                <p class="text-muted small mb-0">Credenciales usadas para enviar los códigos y notificaciones</p>
+              </div>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Usuario SMTP</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-person"></i></span>
+                  <input type="text" class="form-control" placeholder="usuario@dominio.com"
+                         [(ngModel)]="dinamicas.smtpUsuario" [disabled]="guardandoDinamicas">
+                </div>
+                <small class="text-muted">Cuenta usada por el servidor para autenticarse en el SMTP.</small>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Contraseña SMTP</label>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                  <i class="bi"
+                     [ngClass]="dinamicas.smtpPasswordConfigurada ? 'bi-shield-check text-success' : 'bi-shield-exclamation text-warning'"></i>
+                  <span class="small text-muted">
+                    {{ dinamicas.smtpPasswordConfigurada ? 'Contraseña configurada' : 'Sin contraseña configurada' }}
+                  </span>
+                </div>
+                <input type="password" class="form-control" autocomplete="new-password"
+                       placeholder="Nueva contraseña (dejar vacío para conservar)"
+                       [(ngModel)]="smtpPasswordNueva" [disabled]="guardandoDinamicas">
+                <small class="text-muted">Por seguridad, la contraseña actual nunca se muestra.</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======== API KEYS DE INTEGRACIÓN ======== -->
+      <div class="col-md-12">
+        <div class="card seccion-card shadow-sm border-0 rounded-4">
+          <div class="card-body p-4">
+            <div class="seccion-header d-flex align-items-center gap-3 mb-3">
+              <div class="seccion-icono"><i class="bi bi-key"></i></div>
+              <div>
+                <h6 class="fw-bold mb-0">API Keys de integración</h6>
+                <p class="text-muted small mb-0">RENIEC (JSON.pe) y Cloudinary</p>
+              </div>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">JSON.pe API key</label>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                  <i class="bi"
+                     [ngClass]="dinamicas.jsonpeApiKeyConfigurada ? 'bi-shield-check text-success' : 'bi-shield-exclamation text-warning'"></i>
+                  <span class="small text-muted">
+                    {{ dinamicas.jsonpeApiKeyConfigurada ? 'API key configurada' : 'Sin API key configurada' }}
+                  </span>
+                </div>
+                <input type="password" class="form-control" autocomplete="off"
+                       placeholder="Nueva API key (dejar vacío para conservar)"
+                       [(ngModel)]="jsonpeApiKeyNueva" [disabled]="guardandoDinamicas">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Cloudinary cloud-name</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-cloud"></i></span>
+                  <input type="text" class="form-control" placeholder="mi-cloud-name"
+                         [(ngModel)]="dinamicas.cloudinaryCloudName" [disabled]="guardandoDinamicas">
+                </div>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Cloudinary API key</label>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                  <i class="bi"
+                     [ngClass]="dinamicas.cloudinaryApiKeyConfigurada ? 'bi-shield-check text-success' : 'bi-shield-exclamation text-warning'"></i>
+                  <span class="small text-muted">
+                    {{ dinamicas.cloudinaryApiKeyConfigurada ? 'API key configurada' : 'Sin API key configurada' }}
+                  </span>
+                </div>
+                <input type="password" class="form-control" autocomplete="off"
+                       placeholder="Nueva API key (dejar vacío para conservar)"
+                       [(ngModel)]="cloudinaryApiKeyNueva" [disabled]="guardandoDinamicas">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Cloudinary API secret</label>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                  <i class="bi"
+                     [ngClass]="dinamicas.cloudinaryApiSecretConfigurada ? 'bi-shield-check text-success' : 'bi-shield-exclamation text-warning'"></i>
+                  <span class="small text-muted">
+                    {{ dinamicas.cloudinaryApiSecretConfigurada ? 'API secret configurado' : 'Sin API secret configurado' }}
+                  </span>
+                </div>
+                <input type="password" class="form-control" autocomplete="new-password"
+                       placeholder="Nuevo API secret (dejar vacío para conservar)"
+                       [(ngModel)]="cloudinaryApiSecretNueva" [disabled]="guardandoDinamicas">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======== SEGURIDAD DEL TOKEN ======== -->
+      <div class="col-md-12">
+        <div class="card seccion-card shadow-sm border-0 rounded-4">
+          <div class="card-body p-4">
+            <div class="seccion-header d-flex align-items-center gap-3 mb-3">
+              <div class="seccion-icono"><i class="bi bi-shield-check"></i></div>
+              <div>
+                <h6 class="fw-bold mb-0">Seguridad del token</h6>
+                <p class="text-muted small mb-0">Expiración del JWT</p>
+              </div>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">jwt.expiration (milisegundos)</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-hourglass"></i></span>
+                  <input type="number" class="form-control" min="1"
+                         [(ngModel)]="dinamicas.jwtExpiracion" [disabled]="guardandoDinamicas">
+                </div>
+                <small class="text-muted">Ej.: 86400000 = 24 horas. Aplica a los tokens emitidos a partir del cambio.</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ======== ACCIONES ======== -->
+    <div class="mt-4 d-flex flex-wrap gap-2" *ngIf="!cargandoDinamicas && !errorDinamicas">
+      <button type="button" class="btn-seguridad-guardar" (click)="guardarDinamicas()"
+              [disabled]="guardandoDinamicas">
+        <span *ngIf="guardandoDinamicas" class="spinner-border spinner-border-sm me-2"></span>
+        <i *ngIf="!guardandoDinamicas" class="bi bi-save me-1"></i>
+        {{ guardandoDinamicas ? 'Guardando...' : 'Guardar y aplicar' }}
+      </button>
+      <button type="button" class="btn-seguridad-recargar-secundario" (click)="cargarDinamicas()"
+              [disabled]="guardandoDinamicas">
+        <i class="bi bi-arrow-clockwise me-1"></i> Recargar
+      </button>
+    </div>
+
+    <div class="alert-seguridad mt-4" *ngIf="!cargandoDinamicas && !errorDinamicas">
+      <i class="bi bi-lock me-2"></i>
+      <div>
+        <strong>Claves protegidas:</strong> datasource, jpa, server.port y jwt.secret no se pueden editar desde aquí.
+        Los secretos se guardan cifrados en la base de datos y nunca se devuelven al navegador.
+      </div>
+    </div>
 
   </ng-container>
 

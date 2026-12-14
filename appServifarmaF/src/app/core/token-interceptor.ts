@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Injector } from '@angular/core';
 import {
   HttpInterceptor,
   HttpRequest,
@@ -16,7 +16,9 @@ import { NotificacionService } from './services/notificacion';
 export class TokenInterceptor implements HttpInterceptor {
 
   constructor(
-    private authService: AuthService,
+    // Se resuelve AuthService de forma diferida dentro de intercept() para
+    // evitar el ciclo HttpClient -> HTTP_INTERCEPTORS -> AuthService -> HttpClient.
+    private injector: Injector,
     private router: Router,
     private notificacionService: NotificacionService
   ) { }
@@ -28,7 +30,8 @@ export class TokenInterceptor implements HttpInterceptor {
     // leyendo el token "global" de localStorage — reintroduciendo el mismo
     // problema de sesiones cruzadas entre pestañas. Ahora ambos usan la misma
     // fuente de verdad (AuthService), que ya está aislada por pestaña.
-    const token = this.authService.getToken();
+    const authService = this.injector.get(AuthService);
+    const token = authService.getToken();
 
     let authReq = req;
 
@@ -46,7 +49,7 @@ export class TokenInterceptor implements HttpInterceptor {
 
         if (error.status === 401 && !req.url.includes('/auth/login')) {
           // logout() ya limpia la sesión de esta pestaña y redirige
-          this.authService.logout();
+          authService.logout();
           this.notificacionService.advertencia('Tu sesión expiró. Inicia sesión de nuevo.');
         } else if (error.status === 403) {
           const mensaje = error.error?.mensaje || 'No tienes permisos para realizar esta acción.';

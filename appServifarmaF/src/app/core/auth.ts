@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import { Router } from '@angular/router';
+import { NotificacionService } from './services/notificacion';
 
 export interface LoginRequest {
   usuario: string;
@@ -17,6 +18,7 @@ export interface AuthResponse {
   usuario: string;
   nombreCompleto: string;
   rol: string;
+  tiempoInactividadMinutos?: number;
 }
 
 @Injectable({
@@ -28,6 +30,13 @@ export class AuthService {
   private readonly ROL_KEY = 'rol';
   private readonly USER_ID_KEY = 'usuarioId';
   private readonly NOMBRE_KEY = 'nombreCompleto';
+  private readonly INACTIVIDAD_KEY = 'tiempoInactividad';
+  private readonly INACTIVIDAD_DEFECTO_MINUTOS = 30;
+  private readonly ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
+
+  private inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+  private ultimoReinicioInactividad = 0;
+  private readonly activityHandler = () => this.reiniciarTemporizadorInactividad();
 
   // ⚠️ CAMBIO IMPORTANTE: se usa sessionStorage en vez de localStorage.
   //
@@ -47,8 +56,15 @@ export class AuthService {
 
   constructor(
     private http: HttpClient,
-    private router: Router
-  ) { }
+    private router: Router,
+    private notificacionService: NotificacionService
+  ) {
+    if (this.isAuthenticated()) {
+      // Se difiere para no disparar peticiones HTTP mientras Angular todavía
+      // está construyendo HttpClient/HTTP_INTERCEPTORS (provoca NG0200).
+      setTimeout(() => this.iniciarControlInactividad());
+    }
+  }
 
   /**
    * Inicia sesión con las credenciales del usuario.
@@ -76,18 +92,104 @@ export class AuthService {
     this.storage.setItem(this.ROL_KEY, authResult.rol);
     this.storage.setItem(this.USER_ID_KEY, authResult.id.toString());
     this.storage.setItem(this.NOMBRE_KEY, authResult.nombreCompleto);
+    if (authResult.tiempoInactividadMinutos && authResult.tiempoInactividadMinutos > 0) {
+      this.storage.setItem(this.INACTIVIDAD_KEY, String(authResult.tiempoInactividadMinutos));
+    } else {
+      this.storage.removeItem(this.INACTIVIDAD_KEY);
+    }
+    this.iniciarControlInactividad();
   }
 
   /**
    * Cierra sesión eliminando los datos de esta pestaña/ventana.
    */
   logout(): void {
+    this.detenerControlInactividad();
     this.storage.removeItem(this.TOKEN_KEY);
     this.storage.removeItem(this.USER_KEY);
     this.storage.removeItem(this.ROL_KEY);
     this.storage.removeItem(this.USER_ID_KEY);
     this.storage.removeItem(this.NOMBRE_KEY);
+    this.storage.removeItem(this.INACTIVIDAD_KEY);
     this.router.navigate(['/login']);
+  }
+
+  // ============================================================
+  // CONTROL DE INACTIVIDAD
+  // ============================================================
+
+  private iniciarControlInactividad(): void {
+    this.detenerControlInactividad();
+    if (!this.isAuthenticated()) return;
+
+    // Si la pestaña ya tenía sesión pero no guardó el parámetro (por ejemplo,
+    // sesiones creadas antes de este cambio), lo consultamos al backend.
+    if (!this.storage.getItem(this.INACTIVIDAD_KEY)) {
+      this.cargarMinutosInactividadDesdeServidor();
+    }
+
+    this.programarCierrePorInactividad(this.obtenerMinutosInactividad());
+    this.ACTIVITY_EVENTS.forEach((evento) =>
+      document.addEventListener(evento, this.activityHandler, { passive: true })
+    );
+  }
+
+  private detenerControlInactividad(): void {
+    if (this.inactivityTimer) {
+      clearTimeout(this.inactivityTimer);
+      this.inactivityTimer = null;
+    }
+    this.ACTIVITY_EVENTS.forEach((evento) =>
+      document.removeEventListener(evento, this.activityHandler)
+    );
+  }
+
+  private reiniciarTemporizadorInactividad(): void {
+    const ahora = Date.now();
+    // Evita reprogramar el temporizador en cada micra de movimiento.
+    if (ahora - this.ultimoReinicioInactividad < 1000) return;
+    this.ultimoReinicioInactividad = ahora;
+    this.programarCierrePorInactividad(this.obtenerMinutosInactividad());
+  }
+
+  private programarCierrePorInactividad(minutos: number): void {
+    if (this.inactivityTimer) {
+      clearTimeout(this.inactivityTimer);
+    }
+    this.inactivityTimer = setTimeout(
+      () => this.cerrarPorInactividad(),
+      Math.max(1, minutos) * 60 * 1000
+    );
+  }
+
+  private cerrarPorInactividad(): void {
+    this.inactivityTimer = null;
+    this.notificacionService.advertencia('Tu sesión se cerró por inactividad.');
+    this.logout();
+  }
+
+  private obtenerMinutosInactividad(): number {
+    const guardado = this.storage.getItem(this.INACTIVIDAD_KEY);
+    const minutos = guardado ? Number.parseInt(guardado, 10) : NaN;
+    return Number.isFinite(minutos) && minutos > 0
+      ? minutos
+      : this.INACTIVIDAD_DEFECTO_MINUTOS;
+  }
+
+  private cargarMinutosInactividadDesdeServidor(): void {
+    this.http
+      .get<{ tiempoInactividadMinutos: number }>(`${environment.apiUrl}/auth/sesion-config`)
+      .subscribe({
+        next: (respuesta) => {
+          const minutos = Number(respuesta?.tiempoInactividadMinutos);
+          if (Number.isFinite(minutos) && minutos > 0) {
+            this.storage.setItem(this.INACTIVIDAD_KEY, String(minutos));
+            this.reiniciarTemporizadorInactividad();
+          }
+        },
+        // Si falla, se conserva el valor por defecto (30 minutos).
+        error: () => undefined
+      });
   }
 
   /**

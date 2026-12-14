@@ -7,6 +7,7 @@ import com.example.proyecto.app.repository.SesionUsuarioRepository;
 import com.example.proyecto.app.repository.UsuarioRepository;
 import com.example.proyecto.app.security.JwtUtil;
 import com.example.proyecto.app.service.AuditoriaRegistroService;
+import com.example.proyecto.app.service.ConfiguracionService;
 import com.example.proyecto.app.util.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Slf4j
@@ -30,6 +32,7 @@ public class AuthServiceImpl implements AuthService {
     private final SesionUsuarioRepository sesionRepository; // ⬅️ Nuevo
     private final AuditoriaRegistroService auditoriaRegistroService;
     private final SecurityUtils securityUtils;
+    private final ConfiguracionService configuracionService;
 
     @Override
     @Transactional  // ⬅️ CAMBIADO: quitamos readOnly para poder guardar
@@ -58,9 +61,8 @@ public class AuthServiceImpl implements AuthService {
             throw new AuthException("Usuario o contraseña incorrectos");
         }
 
-        // 4. Generar token
-        int expirationSeconds = 3600; // 1 hora
-        String token = jwtUtil.generateToken(usuario.getUsuario(), expirationSeconds);
+        // 4. Generar token (expiración dinámica desde jwt.expiration)
+        String token = jwtUtil.generateToken(usuario.getUsuario(), usuario.getId());
 
         // 🔥 5. Obtener IP y dispositivo de la petición
         HttpServletRequest servletRequest = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
@@ -77,7 +79,7 @@ public class AuthServiceImpl implements AuthService {
                 .ip(ip != null ? ip : "0.0.0.0")
                 .dispositivo(userAgent != null ? userAgent : "Desconocido")
                 .fechaInicio(LocalDateTime.now())
-                .fechaExpiracion(LocalDateTime.now().plusSeconds(expirationSeconds))
+                .fechaExpiracion(LocalDateTime.now().plus(Duration.ofMillis(jwtUtil.getExpirationMillis())))
                 .ultimaActividad(LocalDateTime.now())
                 .usuario(usuario)
                 .build();
@@ -96,6 +98,11 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 7. Construir respuesta
+        Integer minutosInactividad = configuracionService.getValorInteger("tiempo_inactividad_minutos");
+        if (minutosInactividad == null || minutosInactividad <= 0) {
+            minutosInactividad = 30;
+        }
+
         return AuthResponse.builder()
                 .id(usuario.getId())
                 .token(token)
@@ -103,6 +110,7 @@ public class AuthServiceImpl implements AuthService {
                 .usuario(usuario.getUsuario())
                 .nombreCompleto(usuario.getNombreCompleto())
                 .rol(usuario.getRol().getNombre().toUpperCase())
+                .tiempoInactividadMinutos(minutosInactividad)
                 .build();
     }
 

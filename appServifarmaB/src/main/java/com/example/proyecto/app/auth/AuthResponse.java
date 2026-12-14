@@ -17,4 +17,5 @@ public class AuthResponse {
     private String usuario;
     private String nombreCompleto;
     private String rol;
+    private Integer tiempoInactividadMinutos;
 }

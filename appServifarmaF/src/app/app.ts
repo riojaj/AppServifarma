@@ -1,6 +1,5 @@
 import { Component, OnInit } from '@angular/core';
 import { RouterOutlet, Router } from '@angular/router'; 
-import { InactividadService } from './core/services/inactividad';
 import { AuthService } from './core/auth';
 
 @Component({
@@ -14,7 +13,6 @@ export class AppComponent implements OnInit {
   title = 'appServifarmaF';
 
   constructor(
-    private inactividadService: InactividadService,
     private authService: AuthService,
     private router: Router 
   ) { }

@@ -2,6 +2,8 @@ package com.example.proyecto.app.service;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -11,12 +13,35 @@ import java.net.URL;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class CloudinaryService {
 
-    private final Cloudinary cloudinary;
+    private final ConfigurationService configurationService;
 
-    public CloudinaryService(Cloudinary cloudinary) {
-        this.cloudinary = cloudinary;
+    @Value("${cloudinary.cloud-name:}")
+    private String cloudNameDefecto;
+
+    @Value("${cloudinary.api-key:}")
+    private String apiKeyDefecto;
+
+    @Value("${cloudinary.api-secret:}")
+    private String apiSecretDefecto;
+
+    /**
+     * Construye el cliente con los valores efectivos, de modo que los cambios
+     * guardados desde Configuraciones Dinámicas se apliquen sin reiniciar.
+     */
+    private Cloudinary cloudinary() {
+        return new Cloudinary(ObjectUtils.asMap(
+                "cloud_name", valor("cloudinary.cloud-name", cloudNameDefecto),
+                "api_key", valor("cloudinary.api-key", apiKeyDefecto),
+                "api_secret", valor("cloudinary.api-secret", apiSecretDefecto)
+        ));
+    }
+
+    private String valor(String clave, String defecto) {
+        String valor = configurationService.getValor(clave);
+        return (valor == null || valor.isBlank()) ? defecto : valor;
     }
 
     /**
@@ -24,7 +49,7 @@ public class CloudinaryService {
      */
     @SuppressWarnings("unchecked")
     public String uploadImage(MultipartFile file) throws IOException {
-        Map<String, Object> uploadResult = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.emptyMap());
+        Map<String, Object> uploadResult = cloudinary().uploader().upload(file.getBytes(), ObjectUtils.emptyMap());
         return uploadResult.get("secure_url").toString();
     }
 
@@ -47,7 +72,7 @@ public class CloudinaryService {
         connection.disconnect();
 
         // 2. Subir a Cloudinary
-        Map<String, Object> uploadResult = cloudinary.uploader().upload(imageBytes, ObjectUtils.emptyMap());
+        Map<String, Object> uploadResult = cloudinary().uploader().upload(imageBytes, ObjectUtils.emptyMap());
         return uploadResult.get("secure_url").toString();
     }
 
@@ -56,6 +81,6 @@ public class CloudinaryService {
      */
     @SuppressWarnings("unchecked")
     public void deleteImage(String publicId) throws IOException {
-        cloudinary.uploader().destroy(publicId, ObjectUtils.emptyMap());
+        cloudinary().uploader().destroy(publicId, ObjectUtils.emptyMap());
     }
 }

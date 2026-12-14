@@ -17,6 +17,7 @@ import org.springframework.web.client.RestTemplate;
 import com.example.proyecto.app.dto.response.JsonPeResponse;
 import com.example.proyecto.app.dto.response.ReniecData;
 import com.example.proyecto.app.dto.response.ReniecResponse;
+import com.example.proyecto.app.service.ConfigurationService;
 import com.example.proyecto.app.service.ReniecCacheService;
 
 import lombok.extern.slf4j.Slf4j;
@@ -34,10 +35,13 @@ public class ReniecController {
 
     private final RestTemplate restTemplate;
     private final ReniecCacheService cacheService;
+    private final ConfigurationService configurationService;
 
-    public ReniecController(RestTemplate restTemplate, ReniecCacheService cacheService) {
+    public ReniecController(RestTemplate restTemplate, ReniecCacheService cacheService,
+                            ConfigurationService configurationService) {
         this.restTemplate = restTemplate;
         this.cacheService = cacheService;
+        this.configurationService = configurationService;
     }
 
     @GetMapping("/consultar")
@@ -60,9 +64,13 @@ public class ReniecController {
         try {
             String url = "https://api.json.pe/api/dni";
 
+            // Lee la API key efectiva: permite aplicarla en caliente desde la
+            // pantalla de Configuraciones Dinámicas sin reiniciar el servidor.
+            String apiKeyEfectiva = configurationService.getValor("jsonpe.api-key", apiKey);
+
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("Authorization", "Bearer " + apiKey.trim());
+            headers.set("Authorization", "Bearer " + apiKeyEfectiva.trim());
 
             Map<String, String> requestBody = new HashMap<>();
             requestBody.put("dni", dni);

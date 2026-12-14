@@ -1695,3 +1695,17 @@ SET @sql = IF(@i = 0,
     'CREATE INDEX idx_rf38_lotes_vencimiento_stock ON lotes(fecha_vencimiento, cantidad, estado)',
     'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ============================================================
+-- MÓDULO DE CONFIGURACIONES DINÁMICAS
+-- Edición de ciertos valores de application.properties sin reiniciar,
+-- solo para ADMIN y con doble verificación (contraseña + código por correo).
+-- ============================================================
+CREATE TABLE IF NOT EXISTS system_configurations (
+    config_key   VARCHAR(100) NOT NULL,
+    config_value TEXT NULL,
+    description  VARCHAR(200) NULL,
+    updated_by   VARCHAR(50) NULL,
+    updated_at   DATETIME NULL,
+    PRIMARY KEY (config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -9,6 +9,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import com.example.proyecto.app.dto.response.MensajeResponse;
+import com.example.proyecto.app.service.ConfiguracionService;
+
+import java.util.Map;
 
 @Slf4j
 @RestController
@@ -16,7 +19,10 @@ import com.example.proyecto.app.dto.response.MensajeResponse;
 @RequiredArgsConstructor
 public class AuthController {
 
+    private static final int INACTIVIDAD_DEFECTO_MINUTOS = 30;
+
     private final AuthService authService;
+    private final ConfiguracionService configuracionService;
 
     // ==============================
     // ENDPOINTS PÚBLICOS
@@ -48,7 +54,24 @@ public class AuthController {
     }
 
     // ==============================
-    // ENDPOINTS PROTEGIDOS (requieren autenticación)
+    // ENDPOINTS DE APOYO
+    // ==============================
+
+    /**
+     * Devuelve el tiempo de inactividad vigente para que el frontend pueda
+     * cerrar la sesión localmente (útil al recargar la página).
+     */
+    @GetMapping("/sesion-config")
+    public ResponseEntity<Map<String, Integer>> sesionConfig() {
+        Integer minutos = configuracionService.getValorInteger("tiempo_inactividad_minutos");
+        if (minutos == null || minutos <= 0) {
+            minutos = INACTIVIDAD_DEFECTO_MINUTOS;
+        }
+        return ResponseEntity.ok(Map.of("tiempoInactividadMinutos", minutos));
+    }
+
+    // ==============================
+    // ENDPOINTS PROTEGIDOS (requieren autenticaci��n)
     // ==============================
 
     /**

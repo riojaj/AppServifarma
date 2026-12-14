@@ -42,5 +42,10 @@ public interface SesionUsuarioRepository extends JpaRepository<SesionUsuario, Lo
     @Query("UPDATE SesionUsuario s SET s.activa = false WHERE s.activa = true AND s.usuario.rol.nombre = 'VENDEDOR'")
     void cerrarSesionesDeVendedores();
 
+    @Modifying
+    @Transactional
+    @Query("UPDATE SesionUsuario s SET s.activa = false WHERE s.activa = true")
+    void cerrarTodasLasSesionesActivas();
+
     List<SesionUsuario> findByActivaTrueAndFechaExpiracionBefore(LocalDateTime fecha);
 }
