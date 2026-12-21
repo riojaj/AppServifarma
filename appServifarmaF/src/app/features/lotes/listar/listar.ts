@@ -15,15 +15,23 @@ import { environment } from '../../../../environments/environment';
 import Swal from 'sweetalert2';
 import { Subject, forkJoin, of, takeUntil } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 @Component({
   selector: 'app-listar-lotes',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit, OnDestroy {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Activo', 'exito', 'Disponible para la venta'),
+    crearLeyenda('Deteriorado', 'alerta', 'No apto para venta, pendiente de baja'),
+    crearLeyenda('Vencido', 'peligro', 'Fecha de vencimiento superada'),
+    crearLeyenda('Agotado', 'neutro', 'Sin unidades disponibles')
+  ];
   lotes: Lote[] = [];
   lotesFiltrados: Lote[] = [];
   lotesMostrados: Lote[] = [];

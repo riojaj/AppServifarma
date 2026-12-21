@@ -69,10 +69,10 @@
         <option value="">Todos los estados</option>
         <option *ngFor="let estado of estados" [value]="estado">{{ etiquetaEstado(estado) }}</option>
       </select>
-      <select class="filtro" [(ngModel)]="filtros.proveedorId" (ngModelChange)="cambiarProveedor(filtros.proveedorId)">
-        <option [ngValue]="null">Todos los proveedores</option>
-        <option *ngFor="let proveedor of proveedores" [ngValue]="proveedor.id">{{ proveedor.razonSocial }}</option>
-      </select>
+      <app-searchable-select [(ngModel)]="filtros.proveedorId" (ngModelChange)="cambiarProveedor(filtros.proveedorId)"
+        [items]="proveedores" valueKey="id" labelKey="razonSocial"
+        [allowEmpty]="true" emptyLabel="Todos los proveedores"
+        placeholder="Buscar proveedor..." [small]="true"></app-searchable-select>
       <button type="button" class="btn-link" *ngIf="hayFiltros" (click)="limpiarFiltros()">
         <i class="bi bi-x-circle"></i> Limpiar
       </button>
@@ -103,6 +103,7 @@
       </div>
 
       <ng-container *ngIf="sugerencias.length > 0">
+        <app-leyenda-estados titulo="Estados de sugerencia" [items]="leyendaEstados"></app-leyenda-estados>
         <div class="table-wrap">
           <table class="tabla">
             <thead>
@@ -152,16 +153,14 @@
                   <span *ngIf="guardandoId === item.id" class="guardando">Guardando…</span>
                 </td>
                 <td>
-                  <select class="select"
-                          [class.invalid]="item.cantidadEditada > 0 && item.proveedorId == null"
+                  <app-searchable-select [small]="true"
+                          [invalid]="item.cantidadEditada > 0 && item.proveedorId == null"
                           [disabled]="!esEditable(item) || guardandoId === item.id"
                           [(ngModel)]="item.proveedorId"
-                          (change)="onProveedorChange(item)">
-                    <option [ngValue]="null">Seleccionar…</option>
-                    <option *ngFor="let opcion of item.opciones" [ngValue]="opcion.id">
-                      {{ opcion.razonSocial }}{{ opcion.conHistorial ? '' : ' (sin historial)' }}
-                    </option>
-                  </select>
+                          [items]="item.opciones"
+                          valueKey="id" labelKey="razonSocial"
+                          placeholder="Buscar proveedor..."
+                          (change)="onProveedorChange(item)"></app-searchable-select>
                   <small *ngIf="item.cantidadEditada > 0 && item.proveedorId == null" class="error-text">
                     Elige un proveedor para continuar.
                   </small>

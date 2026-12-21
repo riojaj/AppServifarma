@@ -4,15 +4,23 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MovimientoStockService } from '../../../core/services/movimiento-stock';
 import { MovimientoStock } from '../../../core/models/movimiento-stock.model';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 @Component({
   selector: 'app-listar-movimientos-stock',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, LeyendaEstadosComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit {
+  readonly leyendaTipos: LeyendaItem[] = [
+    crearLeyenda('Compra', 'exito', 'Entrada de stock por compra'),
+    crearLeyenda('Venta', 'info', 'Salida de stock por venta'),
+    crearLeyenda('Ajuste', 'alerta', 'Corrección manual de stock'),
+    crearLeyenda('Merma', 'peligro', 'Pérdida, daño o vencimiento'),
+    crearLeyenda('Otro', 'neutro', 'Movimiento no clasificado')
+  ];
   // ======== DATOS ========
   movimientos: MovimientoStock[] = [];
   movimientosFiltrados: MovimientoStock[] = [];

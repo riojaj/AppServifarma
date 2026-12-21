@@ -275,6 +275,8 @@
       </a>
     </div>
 
+    <app-leyenda-estados titulo="Tipos de alerta" [items]="leyendaAlertas"></app-leyenda-estados>
+
     <h6 class="alerts-subtitle">Stock Mínimo</h6>
     <div *ngIf="alertasStock.length === 0" class="text-muted small text-center py-2">
       Sin alertas de stock

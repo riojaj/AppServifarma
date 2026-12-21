@@ -11,6 +11,7 @@ import { LoteService } from '../../../core/services/lote';
 import { PanelGerencialComponent } from '../panel-gerencial/panel-gerencial';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 /**
  * Dashboard principal.
@@ -25,12 +26,16 @@ import { catchError } from 'rxjs/operators';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, PanelGerencialComponent, BaseChartDirective],
+  imports: [CommonModule, RouterModule, PanelGerencialComponent, BaseChartDirective, LeyendaEstadosComponent],
   providers: [provideCharts(withDefaultRegisterables())],
   templateUrl: './dashboard.html',
   styleUrls: ['./dashboard.css']
 })
 export class DashboardComponent implements OnInit {
+  readonly leyendaAlertas: LeyendaItem[] = [
+    crearLeyenda('Stock mínimo', 'peligro', 'Producto en o por debajo del stock mínimo'),
+    crearLeyenda('Próximo a vencer', 'alerta', 'Lote que vence en los próximos días')
+  ];
   usuario: string = '';
   rol: string = '';
   isAdmin: boolean = false;

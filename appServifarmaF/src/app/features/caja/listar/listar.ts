@@ -9,15 +9,20 @@ import { AuthService } from '../../../core/auth';
 import { Caja } from '../../../core/models/caja.model';
 import { Venta } from '../../../core/models/venta.model';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 @Component({
   selector: 'app-listar-caja',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule, LeyendaEstadosComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit, AfterViewInit {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Caja abierta', 'exito', 'Turno en curso; permite ventas y cierre'),
+    crearLeyenda('Caja cerrada', 'neutro', 'Sin turno activo; debe abrirse para operar')
+  ];
   // ======== ESTADO DE LA CAJA ========
   caja: Caja | null = null;
   existeCajaAbierta: boolean = false;

@@ -74,6 +74,11 @@
             </ul>
           </div>
 
+          <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+          </div>
+
           <div class="row g-3">
             <div class="col-md-8">
               <label class="form-label">Servidor (host) <span class="sf-required">*</span></label>
@@ -384,6 +389,9 @@
         <h5>Sin correos para mostrar</h5>
         <p>No hay envíos que coincidan con los filtros seleccionados.</p>
       </div>
+
+      <app-leyenda-estados *ngIf="paginaData && paginaData.contenido.length > 0"
+                           titulo="Estados de correo" [items]="leyendaEstados"></app-leyenda-estados>
 
       <div class="table-wrap" *ngIf="paginaData && paginaData.contenido.length > 0">
         <table class="tabla-correos">

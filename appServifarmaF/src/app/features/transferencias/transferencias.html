@@ -179,17 +179,17 @@
         <option value="COMPLETADA">Completadas</option>
         <option value="ANULADA">Anuladas</option>
       </select>
-      <select class="form-select trf-select" [(ngModel)]="filtroUbicacionId" (change)="aplicarFiltros()">
-        <option [ngValue]="null">Todas las ubicaciones</option>
-        <option *ngFor="let u of ubicacionesFiltro" [ngValue]="u.id">{{ u.codigo }} · {{ u.nombre }}</option>
-      </select>
-      <select class="form-select trf-select" *ngIf="isAdmin" [(ngModel)]="filtroUsuarioId" (change)="aplicarFiltros()">
-        <option [ngValue]="null">Todos los usuarios</option>
-        <option *ngFor="let u of usuariosFiltro" [ngValue]="u.id">{{ u.nombreCompleto }} ({{ u.usuario }})</option>
-      </select>
+      <app-searchable-select class="trf-select" [(ngModel)]="filtroUbicacionId" [items]="ubicacionesFiltro"
+        valueKey="id" labelKey="codigo" subLabelKey="nombre" [allowEmpty]="true" emptyLabel="Todas las ubicaciones"
+        placeholder="Buscar ubicación..." [small]="true" (change)="aplicarFiltros()"></app-searchable-select>
+      <app-searchable-select class="trf-select" *ngIf="isAdmin" [(ngModel)]="filtroUsuarioId" [items]="usuariosFiltro"
+        valueKey="id" labelKey="nombreCompleto" subLabelKey="usuario" [allowEmpty]="true" emptyLabel="Todos los usuarios"
+        placeholder="Buscar usuario..." [small]="true" (change)="aplicarFiltros()"></app-searchable-select>
       <input type="date" class="form-control trf-fecha" [(ngModel)]="filtroDesde" (change)="aplicarFiltros()" title="Desde">
       <input type="date" class="form-control trf-fecha" [(ngModel)]="filtroHasta" (change)="aplicarFiltros()" title="Hasta">
     </div>
+
+    <app-leyenda-estados titulo="Estados de transferencia" [items]="leyendaEstados"></app-leyenda-estados>
 
     <div class="table-responsive">
       <table class="table trf-tabla align-middle mb-0">
@@ -306,6 +306,10 @@
         <button type="button" class="trf-modal-close" (click)="cerrarFormulario()" [disabled]="guardandoFormulario">&times;</button>
       </div>
       <div class="trf-modal-body">
+        <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        </div>
         <!-- Lote -->
         <div class="mb-3" *ngIf="!loteSeleccionado">
           <label class="form-label trf-label">Lote <span class="sf-required">*</span></label>
@@ -367,13 +371,11 @@
         <div class="row g-3" *ngIf="loteSeleccionado">
           <div class="col-md-6">
             <label class="form-label trf-label">Ubicación de origen <span class="sf-required">*</span></label>
-            <select class="form-select" [(ngModel)]="origenId" [disabled]="guardandoFormulario || cargandoUbicacionesLote"
-              [class.is-invalid]="origenId == null && origenesDisponibles.length > 0">
-              <option [ngValue]="null">Seleccionar origen...</option>
-              <option *ngFor="let u of origenesDisponibles" [ngValue]="u.ubicacionId">
-                {{ u.ubicacionCodigo }} · {{ u.ubicacionNombre }} (disponible: {{ u.stockDisponible }})
-              </option>
-            </select>
+            <app-searchable-select [(ngModel)]="origenId" [items]="origenesDisponibles"
+              valueKey="ubicacionId" labelKey="ubicacionCodigo" subLabelKey="ubicacionNombre" extraLabelKey="stockDisponible"
+              [disabled]="guardandoFormulario || cargandoUbicacionesLote"
+              [invalid]="origenId == null && origenesDisponibles.length > 0"
+              placeholder="Escriba para buscar el origen..."></app-searchable-select>
             <div class="trf-error" *ngIf="origenId == null && !cargandoUbicacionesLote && origenesDisponibles.length === 0">El lote no tiene stock en ninguna ubicación.</div>
             <div class="sf-field-error" *ngIf="origenId == null && origenesDisponibles.length > 0">
               <i class="bi bi-exclamation-circle"></i><span>Falta la ubicación de origen: selecciónela de la lista.</span>
@@ -381,13 +383,11 @@
           </div>
           <div class="col-md-6">
             <label class="form-label trf-label">Ubicación de destino <span class="sf-required">*</span></label>
-            <select class="form-select" [(ngModel)]="destinoId" [disabled]="guardandoFormulario || cargandoUbicacionesLote"
-              [class.is-invalid]="destinoId == null && destinosDisponibles.length > 0">
-              <option [ngValue]="null">Seleccionar destino...</option>
-              <option *ngFor="let u of destinosDisponibles" [ngValue]="u.ubicacionId">
-                {{ u.ubicacionCodigo }} · {{ u.ubicacionNombre }} ({{ u.ubicacionTipo }})
-              </option>
-            </select>
+            <app-searchable-select [(ngModel)]="destinoId" [items]="destinosDisponibles"
+              valueKey="ubicacionId" labelKey="ubicacionCodigo" subLabelKey="ubicacionNombre" extraLabelKey="ubicacionTipo"
+              [disabled]="guardandoFormulario || cargandoUbicacionesLote"
+              [invalid]="destinoId == null && destinosDisponibles.length > 0"
+              placeholder="Escriba para buscar el destino..."></app-searchable-select>
             <div class="trf-error" *ngIf="destinosDisponibles.length === 0 && !cargandoUbicacionesLote">
               No hay destinos disponibles ({{ esCadenaFrioLote(loteSeleccionado) ? 'solo refrigerados' : 'distintos del origen' }}).
             </div>
@@ -408,12 +408,9 @@
           </div>
           <div class="col-md-6">
             <label class="form-label trf-label">Motivo <span class="sf-required">*</span></label>
-            <select class="form-select" [(ngModel)]="motivoSeleccionado" [disabled]="guardandoFormulario"
-              [class.is-invalid]="!motivoSeleccionado">
-              <option value="">Seleccionar motivo...</option>
-              <option *ngFor="let m of motivosFrecuentes" [value]="m">{{ m }}</option>
-              <option value="Otro">Otro</option>
-            </select>
+            <app-searchable-select [(ngModel)]="motivoSeleccionado" [items]="motivosSeleccion"
+              [disabled]="guardandoFormulario" [invalid]="!motivoSeleccionado"
+              placeholder="Escriba para buscar el motivo..."></app-searchable-select>
             <div class="sf-field-error" *ngIf="!motivoSeleccionado">
               <i class="bi bi-exclamation-circle"></i><span>Falta el motivo: selecciónelo de la lista (o elija Otro y descríbalo).</span>
             </div>

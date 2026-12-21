@@ -17,6 +17,10 @@
   <!-- REGISTRAR COMPRA -->
   <div *ngIf="vista==='registrar'" class="card shadow-sm border-0">
     <div class="card-body p-4">
+      <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+      </div>
       <div class="row g-3 mb-4">
         <div class="col-md-4">
           <label class="form-label fw-semibold">Proveedor <span class="sf-required">*</span></label>
@@ -141,6 +145,10 @@
           </div>
         </div>
         <div *ngIf="cargando" class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+        <div *ngIf="!cargando && comprasPendientes.length" class="mb-3">
+          <app-leyenda-estados titulo="Estados de compra" [items]="leyendaEstados"></app-leyenda-estados>
+          <app-leyenda-estados titulo="Recepción" [items]="leyendaRecepcion"></app-leyenda-estados>
+        </div>
         <div *ngIf="!cargando && !comprasPendientes.length" class="text-muted py-3">No hay compras pendientes de recepción.</div>
         <div class="table-responsive" *ngIf="!cargando && comprasPendientes.length">
           <table class="table table-hover align-middle">
@@ -153,8 +161,8 @@
                 <td>{{ c.proveedorNombre }}</td>
                 <td>{{ c.numeroFactura || '—' }}</td>
                 <td>{{ c.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</td>
-                <td><span class="badge bg-light text-dark border">{{ c.estado }}</span></td>
-                <td><span class="badge" [ngClass]="badgeRecepcion(c.estadoRecepcion)">{{ c.estadoRecepcion || 'pendiente' }}</span></td>
+                <td><span class="sf-badge" [ngClass]="badgeEstado(c.estado)">{{ c.estado | titlecase }}</span></td>
+                <td><span class="sf-badge" [ngClass]="badgeRecepcion(c.estadoRecepcion)">{{ (c.estadoRecepcion || 'pendiente') | titlecase }}</span></td>
                 <td>S/ {{ c.total | number:'1.2-2' }}</td>
                 <td><button class="btn btn-sm btn-primary" (click)="seleccionarCompra(c)">Recepcionar</button></td>
               </tr>
@@ -207,25 +215,22 @@
                       Sin ubicaciones activas: créalas en Gestión de ubicaciones.
                     </div>
                     <ng-container *ngIf="!recepcionRepartoActivo[d.id]">
-                      <select class="form-select form-select-sm" [(ngModel)]="recepcionUbicaciones[d.id]"
-                              [class.is-invalid]="!distribucionValida(d)">
-                        <option [ngValue]="null">Seleccionar ubicación...</option>
-                        <option *ngFor="let u of ubicacionesPermitidasParaProducto(d.productoId)" [ngValue]="u.id">
-                          {{ u.codigo }} · {{ u.nombre }} ({{ u.tipo }}){{ u.esDefecto ? ' · por defecto' : '' }}
-                        </option>
-                      </select>
+                      <app-searchable-select [small]="true" [(ngModel)]="recepcionUbicaciones[d.id]"
+                        [items]="ubicacionesPermitidasParaProducto(d.productoId)"
+                        valueKey="id" labelKey="codigo" subLabelKey="nombre" extraLabelKey="tipo"
+                        [invalid]="!distribucionValida(d)"
+                        placeholder="Escriba para buscar la ubicación..."></app-searchable-select>
                       <button type="button" class="btn btn-link btn-sm p-0 mt-1" (click)="alternarReparto(d)">
                         <i class="bi bi-bezier me-1"></i>Repartir entre ubicaciones
                       </button>
                     </ng-container>
                     <ng-container *ngIf="recepcionRepartoActivo[d.id]">
                       <div class="recep-reparto-fila" *ngFor="let fila of recepcionDistribuciones[d.id]; let fi = index">
-                        <select class="form-select form-select-sm" [(ngModel)]="fila.ubicacionId">
-                          <option [ngValue]="0">Seleccionar...</option>
-                          <option *ngFor="let u of ubicacionesPermitidasParaProducto(d.productoId)" [ngValue]="u.id">
-                            {{ u.codigo }} · {{ u.nombre }} ({{ u.tipo }})
-                          </option>
-                        </select>
+                        <app-searchable-select [small]="true" [(ngModel)]="fila.ubicacionId"
+                          [items]="ubicacionesPermitidasParaProducto(d.productoId)"
+                          valueKey="id" labelKey="codigo" subLabelKey="nombre" extraLabelKey="tipo"
+                          [allowEmpty]="true" emptyLabel="Seleccionar..."
+                          placeholder="Buscar ubicación..."></app-searchable-select>
                         <input type="number" min="0" step="1" class="form-control form-control-sm recep-cantidad"
                                [(ngModel)]="fila.cantidad">
                         <button type="button" class="btn btn-sm btn-outline-danger" title="Quitar"

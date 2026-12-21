@@ -12,15 +12,23 @@ import {
 } from '../../../core/models/reposicion.model';
 import { OrdenCompra } from '../../../core/models/orden-compra.model';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 @Component({
   selector: 'app-reposicion',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './reposicion.html',
   styleUrls: ['./reposicion.css']
 })
 export class ReposicionComponent implements OnInit {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Pendiente', 'alerta', 'Sugerencia por revisar o editar'),
+    crearLeyenda('Aprobada', 'info', 'Sugerencia aprobada para generar orden'),
+    crearLeyenda('Convertida', 'exito', 'Ya se generó una orden de compra en borrador'),
+    crearLeyenda('Descartada', 'neutro', 'Sugerencia descartada')
+  ];
   sugerencias: ReposicionSugerida[] = [];
   pagina: ReposicionPagina | null = null;
   filtros: FiltrosReposicion = {

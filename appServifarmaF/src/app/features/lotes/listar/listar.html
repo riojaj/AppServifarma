@@ -13,7 +13,7 @@
           <i class="bi bi-arrow-clockwise" [ngClass]="{'spin': cargando}"></i>
         </button>
         <button *ngIf="isAdmin" class="btn-farma-nuevo" (click)="registrarIngreso()">
-          <i class="bi bi-box-arrow-in-down me-1"></i> Registrar ingreso
+          <i class="bi bi-box-arrow-in-down me-1"></i> ir a registrar ingreso
         </button>
         <button *ngIf="isAdmin" class="btn btn-outline-warning" (click)="abrirModalIngresoAjuste()">
           <i class="bi bi-sliders me-1"></i> Ajuste de stock
@@ -48,11 +48,16 @@
           </select>
         </div>
         <div class="col-md-2">
-          <select class="form-select shadow-sm" [(ngModel)]="filtroUbicacionId" (change)="aplicarFiltros()"
-            title="Filtrar por ubicación">
-            <option [ngValue]="null">Todas las ubicaciones</option>
-            <option *ngFor="let u of ubicacionesActivas" [ngValue]="u.id">{{ u.codigo }} · {{ u.nombre }}</option>
-          </select>
+          <app-searchable-select
+            [(ngModel)]="filtroUbicacionId"
+            [items]="ubicacionesActivas"
+            valueKey="id"
+            labelKey="codigo"
+            subLabelKey="nombre"
+            [allowEmpty]="true"
+            emptyLabel="Todas las ubicaciones"
+            placeholder="Ubicación"
+            (change)="aplicarFiltros()"></app-searchable-select>
         </div>
         <div class="col-md-3">
           <div class="d-flex gap-2">
@@ -91,6 +96,10 @@
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">Cargando...</span>
       </div>
+    </div>
+
+    <div *ngIf="!cargando" class="px-3 pt-3">
+      <app-leyenda-estados titulo="Estados de lote" [items]="leyendaEstados"></app-leyenda-estados>
     </div>
 
     <div *ngIf="!cargando" class="table-responsive d-none d-md-block">
@@ -289,10 +298,14 @@
       <form [formGroup]="formIngresoAjuste">
         <div class="mb-3">
           <label class="form-label fw-semibold required">Producto</label>
-          <select class="form-select" formControlName="productoId" (change)="onProductoAjusteChange()">
-            <option [ngValue]="null">Seleccionar producto...</option>
-            <option *ngFor="let p of productos" [ngValue]="p.id">{{ p.nombre }}</option>
-          </select>
+          <app-searchable-select
+            formControlName="productoId"
+            [items]="productos"
+            labelKey="nombre"
+            subLabelKey="codigoBarras"
+            placeholder="Escriba para buscar el producto..."
+            [invalid]="!!(formIngresoAjuste.get('productoId')?.invalid && formIngresoAjuste.get('productoId')?.touched)"
+            (change)="onProductoAjusteChange()"></app-searchable-select>
           <div class="invalid-feedback"
             *ngIf="formIngresoAjuste.get('productoId')?.invalid && formIngresoAjuste.get('productoId')?.touched">
             Selecciona un producto.
@@ -462,12 +475,17 @@
         </div>
         <div class="mb-3" *ngIf="distribucionesAjustar.length > 1">
           <label class="form-label fw-semibold">Ubicación</label>
-          <select class="form-select" [(ngModel)]="ubicacionAjusteId" [ngModelOptions]="{standalone: true}">
-            <option [ngValue]="null">Según disponibilidad</option>
-            <option *ngFor="let d of distribucionesAjustar" [ngValue]="d.ubicacionId">
-              {{ d.ubicacionCodigo }} · {{ d.ubicacionNombre }} ({{ d.cantidad }})
-            </option>
-          </select>
+          <app-searchable-select
+            [(ngModel)]="ubicacionAjusteId"
+            [ngModelOptions]="{standalone: true}"
+            [items]="distribucionesAjustar"
+            valueKey="ubicacionId"
+            labelKey="ubicacionCodigo"
+            subLabelKey="ubicacionNombre"
+            extraLabelKey="cantidad"
+            [allowEmpty]="true"
+            emptyLabel="Según disponibilidad"
+            placeholder="Escriba para buscar la ubicación..."></app-searchable-select>
           <small class="text-muted">Si no eliges, el ajuste se aplica según disponibilidad.</small>
         </div>
         <input type="hidden" formControlName="tipoMovimiento">

@@ -10,12 +10,13 @@ import {
 } from '../../../core/models/auditoria.model';
 import { UsuarioService } from '../../../core/services/usuario';
 import { Usuario } from '../../../core/models/usuario.model';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 import Swal from 'sweetalert2';
 
 @Component({
   selector: 'app-bitacora-auditoria',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent],
   templateUrl: './bitacora.html',
   styleUrls: ['./bitacora.css']
 })

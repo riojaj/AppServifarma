@@ -3,7 +3,6 @@
   <!-- ================= ENCABEZADO ================= -->
   <header class="dev-cabecera">
     <div class="dev-cabecera-texto">
-      <span class="dev-eyebrow">RF32 · Posventa</span>
       <h2 class="dev-titulo">
         <i class="bi bi-arrow-counterclockwise me-2"></i>Devoluciones y anulaciones
       </h2>
@@ -131,6 +130,7 @@
 
     <!-- Resultados -->
     <div class="dev-tabla-scroll" *ngIf="!cargandoVentas && ventasFiltradas.length > 0">
+      <app-leyenda-estados titulo="Estados de venta" [items]="leyendaEstadosVenta"></app-leyenda-estados>
       <table class="table align-middle mb-0">
         <thead>
           <tr>
@@ -226,6 +226,7 @@
             </div>
 
             <div class="dev-tabla-scroll" *ngIf="pagos.length > 0">
+              <app-leyenda-estados titulo="Estados de pago" [items]="leyendaEstadosPago"></app-leyenda-estados>
               <table class="table table-sm align-middle mb-0">
                 <thead>
                   <tr>
@@ -341,6 +342,11 @@
               <h3 class="dev-card-titulo"><i class="bi bi-chat-left-text me-2"></i>Motivo de la devolución <span class="dev-requerido">*</span></h3>
               <span class="dev-card-desc">Selecciona un motivo frecuente o escribe uno propio.</span>
             </div>
+          </div>
+
+          <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
           </div>
 
           <div class="dev-motivos">
@@ -550,11 +556,10 @@
         </div>
         <div class="dev-campo">
           <label for="histProducto">Producto</label>
-          <select id="histProducto" class="form-select form-select-sm" [(ngModel)]="filtroHistorial.productoId"
-            (change)="aplicarFiltrosHistorial()">
-            <option [ngValue]="null">Todos</option>
-            <option *ngFor="let producto of productos" [ngValue]="producto.id">{{ producto.nombre }}</option>
-          </select>
+          <app-searchable-select id="histProducto" [small]="true" [(ngModel)]="filtroHistorial.productoId"
+            [items]="productos" valueKey="id" labelKey="nombre"
+            [allowEmpty]="true" emptyLabel="Todos los productos"
+            placeholder="Buscar producto..." (change)="aplicarFiltrosHistorial()"></app-searchable-select>
         </div>
         <div class="dev-campo">
           <label for="histUsuario">ID usuario</label>
@@ -597,6 +602,11 @@
         <strong>No hay devoluciones para mostrar</strong>
         <span>Ajusta los filtros o registra una nueva devolución.</span>
       </div>
+
+      <ng-container *ngIf="!cargandoHistorial && devolucionesFiltradas.length > 0">
+        <app-leyenda-estados titulo="Estados de devolución" [items]="leyendaEstadosDevolucion"></app-leyenda-estados>
+        <app-leyenda-estados titulo="Tipos de devolución" [items]="leyendaTiposDevolucion"></app-leyenda-estados>
+      </ng-container>
 
       <div class="dev-tabla-scroll" *ngIf="!cargandoHistorial && devolucionesFiltradas.length > 0">
         <table class="table align-middle mb-0">

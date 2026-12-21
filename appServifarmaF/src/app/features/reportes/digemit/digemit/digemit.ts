@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ReporteDigemit } from '../../../../core/models/digemit.model';
 import { ReporteService } from '../../../../core/services/reporte';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../../core/components/leyenda-estados/leyenda-estados';
 
 type EstadoReporte = 'sin-generar' | 'generando' | 'listo' | 'sin-datos' | 'error';
 type FormatoExportacion = 'excel' | 'pdf' | 'csv';
@@ -11,11 +12,19 @@ type FormatoExportacion = 'excel' | 'pdf' | 'csv';
 @Component({
   selector: 'app-digemit',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LeyendaEstadosComponent],
   templateUrl: './digemit.html',
   styleUrls: ['./digemit.css']
 })
 export class DigemitComponent implements OnInit, OnDestroy {
+
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Sin generar', 'neutro', 'Aún no se solicita la vista previa'),
+    crearLeyenda('Generando', 'alerta', 'Consultando la información del mes'),
+    crearLeyenda('Listo', 'exito', 'Vista previa disponible para exportar'),
+    crearLeyenda('Sin datos', 'violeta', 'El mes no tiene movimientos registrados'),
+    crearLeyenda('Error', 'peligro', 'No se pudo generar la vista previa')
+  ];
 
   private peticionVistaPrevia?: Subscription;
   private peticionExportacion?: Subscription;

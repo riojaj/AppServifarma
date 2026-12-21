@@ -47,12 +47,10 @@
       </div>
       <div class="campo-filtro campo-categoria">
         <label for="categoria">Categoría</label>
-        <select id="categoria" class="form-select form-select-sm" [(ngModel)]="categoriaId">
-          <option [ngValue]="null">Todas</option>
-          <option *ngFor="let categoria of categorias" [ngValue]="categoria.id ?? null">
-            {{ categoria.nombre }}
-          </option>
-        </select>
+        <app-searchable-select id="categoria" [small]="true" [(ngModel)]="categoriaId"
+          [items]="categorias" valueKey="id" labelKey="nombre"
+          [allowEmpty]="true" emptyLabel="Todas"
+          placeholder="Buscar categoría..."></app-searchable-select>
       </div>
       <button class="btn-filtrar" (click)="aplicarFiltros()" [disabled]="cargando || exportando !== null">
         <span *ngIf="cargando" class="spinner-border spinner-border-sm me-1"></span>
@@ -156,6 +154,10 @@
       <div *ngIf="!sinDatos && items.length === 0" class="estado-vacio">
         <i class="bi bi-search"></i>
         <p>No hay coincidencias en la página cargada.</p>
+      </div>
+
+      <div *ngIf="!sinDatos && items.length > 0" class="mb-2">
+        <app-leyenda-estados titulo="Niveles de rotación" [items]="leyendaRotacion"></app-leyenda-estados>
       </div>
 
       <div *ngIf="!sinDatos && items.length > 0" class="table-responsive">

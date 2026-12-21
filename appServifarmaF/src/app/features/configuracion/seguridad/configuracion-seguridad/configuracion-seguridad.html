@@ -71,6 +71,10 @@
     </div>
 
     <form #formGeneral="ngForm" *ngIf="!cargandoGeneral && !errorGeneral" (ngSubmit)="guardarGeneral()">
+      <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+      </div>
       <div class="row g-4">
         <div class="col-md-12">
           <div class="card seccion-card shadow-sm border-0 rounded-4">
@@ -209,6 +213,10 @@
 
   <!-- ======== FORMULARIO ======== -->
   <form #formConfig="ngForm" *ngIf="!cargando && !errorCarga">
+    <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+    </div>
     <div class="row g-4">
 
       <!-- ======== SECCIÓN: SESIÓN Y TURNOS ======== -->

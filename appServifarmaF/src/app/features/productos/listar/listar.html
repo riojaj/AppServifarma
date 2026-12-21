@@ -34,10 +34,9 @@
           </div>
         </div>
         <div class="col-md-3">
-          <select class="form-select shadow-sm" [(ngModel)]="filtroCategoria" (change)="aplicarFiltros()">
-            <option value="">Todas las categorías</option>
-            <option *ngFor="let c of categorias" [value]="c.id">{{ c.nombre }}</option>
-          </select>
+          <app-searchable-select [(ngModel)]="filtroCategoria" [items]="categorias"
+            valueKey="id" labelKey="nombre" [allowEmpty]="true" emptyLabel="Todas las categorías"
+            placeholder="Buscar categoría..." (change)="aplicarFiltros()"></app-searchable-select>
         </div>
         <div class="col-md-2">
           <select class="form-select shadow-sm" [(ngModel)]="filtroEstado" (change)="aplicarFiltros()">
@@ -61,6 +60,10 @@
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">Cargando...</span>
       </div>
+    </div>
+
+    <div *ngIf="!cargando" class="px-3 pt-3">
+      <app-leyenda-estados titulo="Estado del stock" [items]="leyendaStock"></app-leyenda-estados>
     </div>
 
     <div *ngIf="!cargando" class="row g-4">
@@ -146,6 +149,10 @@
     </div>
     <div class="offcanvas-body">
       <form [formGroup]="formCrear" (ngSubmit)="guardarProducto()">
+        <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Nombre <span class="sf-required">*</span></label>
           <input type="text" class="form-control"
@@ -240,17 +247,15 @@
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Categoría <span class="sf-optional">(opcional)</span></label>
-          <select class="form-select" formControlName="categoriaId">
-            <option [value]="null">Sin categoría</option>
-            <option *ngFor="let c of categorias" [value]="c.id">{{ c.nombre }}</option>
-          </select>
+          <app-searchable-select formControlName="categoriaId" [items]="categorias"
+            valueKey="id" labelKey="nombre" [allowEmpty]="true" emptyLabel="Sin categoría"
+            placeholder="Escriba para buscar la categoría..."></app-searchable-select>
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Fabricante <span class="sf-optional">(opcional)</span></label>
-          <select class="form-select" formControlName="fabricanteId">
-            <option [value]="null">Sin fabricante</option>
-            <option *ngFor="let f of fabricantes" [value]="f.id">{{ f.nombre }}</option>
-          </select>
+          <app-searchable-select formControlName="fabricanteId" [items]="fabricantes"
+            valueKey="id" labelKey="nombre" [allowEmpty]="true" emptyLabel="Sin fabricante"
+            placeholder="Escriba para buscar el fabricante..."></app-searchable-select>
         </div>
         <button class="btn btn-primary w-100" style="background-color:#0d9488;border-color:#0d9488;" 
                 type="submit" [disabled]="enviandoCrear || formCrear.invalid">
@@ -272,6 +277,10 @@
     </div>
     <div class="offcanvas-body">
       <form [formGroup]="formEditar" (ngSubmit)="actualizarProducto()">
+        <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Nombre <span class="sf-required">*</span></label>
           <input type="text" class="form-control"
@@ -330,17 +339,15 @@
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Categoría <span class="sf-optional">(opcional)</span></label>
-          <select class="form-select" formControlName="categoriaId">
-            <option [value]="null">Sin categoría</option>
-            <option *ngFor="let c of categorias" [value]="c.id">{{ c.nombre }}</option>
-          </select>
+          <app-searchable-select formControlName="categoriaId" [items]="categorias"
+            valueKey="id" labelKey="nombre" [allowEmpty]="true" emptyLabel="Sin categoría"
+            placeholder="Escriba para buscar la categoría..."></app-searchable-select>
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Fabricante <span class="sf-optional">(opcional)</span></label>
-          <select class="form-select" formControlName="fabricanteId">
-            <option [value]="null">Sin fabricante</option>
-            <option *ngFor="let f of fabricantes" [value]="f.id">{{ f.nombre }}</option>
-          </select>
+          <app-searchable-select formControlName="fabricanteId" [items]="fabricantes"
+            valueKey="id" labelKey="nombre" [allowEmpty]="true" emptyLabel="Sin fabricante"
+            placeholder="Escriba para buscar el fabricante..."></app-searchable-select>
         </div>
         <button class="btn btn-primary w-100" style="background-color:#f59e0b;border-color:#f59e0b;" 
                 type="submit" [disabled]="enviandoEditar || formEditar.invalid">

@@ -38,6 +38,9 @@
     </button>
   </div>
 
+  <!-- ===== Leyenda de estados ===== -->
+  <app-leyenda-estados titulo="Estados de orden" [items]="leyendaEstados"></app-leyenda-estados>
+
   <!-- ===== Cargando ===== -->
   <div *ngIf="cargando" class="loading">
     <div class="spinner-border text-primary" role="status"></div>
@@ -82,7 +85,7 @@
             <td class="center"><span class="count">{{ o.detalles.length }}</span></td>
             <td class="right total">S/ {{ o.total | number:'1.2-2' }}</td>
             <td class="center">
-              <span class="pill" [ngClass]="'pill-' + o.estado">{{ o.estado }}</span>
+              <span class="pill" [ngClass]="'pill-' + o.estado">{{ o.estado | titlecase }}</span>
             </td>
             <td class="right">
               <a [routerLink]="['/compras/ordenes', o.id]" class="btn-open">

@@ -20,15 +20,22 @@ import {
   TransferenciaStock,
   TransferenciaUbicacionStock
 } from '../../core/models/transferencia.model';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../core/components/searchable-select/searchable-select';
 
 @Component({
   selector: 'app-transferencias',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './transferencias.html',
   styleUrls: ['./transferencias.css']
 })
 export class TransferenciasComponent implements OnInit, OnDestroy {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Solicitada', 'alerta', 'Pendiente de completar o anular'),
+    crearLeyenda('Completada', 'exito', 'Stock trasladado entre ubicaciones'),
+    crearLeyenda('Anulada', 'neutro', 'Solicitud cancelada sin mover stock')
+  ];
   isAdmin = false;
   usuarioId = 0;
   public Math = Math;
@@ -97,6 +104,7 @@ export class TransferenciasComponent implements OnInit, OnDestroy {
     'Mantenimiento de ubicación',
     'Pedido interno'
   ];
+  motivosSeleccion = [...this.motivosFrecuentes, 'Otro'];
 
   private destroy$ = new Subject<void>();
   private suscripcionBandeja: Subscription | null = null;

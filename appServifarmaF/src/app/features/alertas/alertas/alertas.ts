@@ -16,15 +16,27 @@ import {
   SeveridadAlerta,
   TipoAlerta
 } from '../../../core/models/alerta.model';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 @Component({
   selector: 'app-alertas',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, LeyendaEstadosComponent],
   templateUrl: './alertas.html',
   styleUrls: ['./alertas.css']
 })
 export class Alertas implements OnInit, OnDestroy {
+  readonly leyendaSeveridades: LeyendaItem[] = [
+    crearLeyenda('Baja', 'info', 'Aviso informativo, sin urgencia'),
+    crearLeyenda('Media', 'alerta', 'Requiere atención próxima'),
+    crearLeyenda('Alta', 'naranja', 'Requiere atención inmediata'),
+    crearLeyenda('Crítica', 'peligro', 'Riesgo grave, atender cuanto antes')
+  ];
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Nueva', 'info', 'Alerta sin revisar'),
+    crearLeyenda('Leída', 'neutro', 'Revisada, aún sin resolver'),
+    crearLeyenda('Resuelta', 'exito', 'Problema atendido y cerrado')
+  ];
   readonly severidades: OpcionAlerta<SeveridadAlerta | ''>[] = [
     { valor: '', etiqueta: 'Todas las severidades', icono: 'bi-funnel' },
     { valor: 'CRITICA', etiqueta: 'Crítica', icono: 'bi-exclamation-octagon' },

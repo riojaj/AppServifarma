@@ -15,6 +15,11 @@
 
       <form (ngSubmit)="onSubmit()" #loginForm="ngForm" novalidate>
 
+        <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        </div>
+
         <!-- Usuario -->
         <div class="mb-3">
           <label for="usuario" class="form-label">Usuario <span class="sf-required">*</span></label>
@@ -86,10 +91,6 @@
           {{ isLoading ? 'Ingresando...' : 'Ingresar' }}
         </button>
       </form>
-
-      <div class="text-center mt-3">
-        <a href="javascript:void(0)" class="forgot-link">¿Olvidó su contraseña?</a>
-      </div>
 
       <div class="login-footer">
         <span>© 2026 ServiFarma</span>

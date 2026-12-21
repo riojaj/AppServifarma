@@ -47,7 +47,7 @@ export class TokenInterceptor implements HttpInterceptor {
       catchError((error: HttpErrorResponse) => {
         console.error('❌ Error en la petición:', error.status, req.url, error.error);
 
-        if (error.status === 401 && !req.url.includes('/auth/login')) {
+        if (error.status === 401 && !req.url.includes('/auth/login') && !req.url.includes('/reniec/')) {
           // logout() ya limpia la sesión de esta pestaña y redirige
           authService.logout();
           this.notificacionService.advertencia('Tu sesión expiró. Inicia sesión de nuevo.');

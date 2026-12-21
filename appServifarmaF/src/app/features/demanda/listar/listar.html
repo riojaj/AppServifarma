@@ -153,6 +153,11 @@
     <div *ngIf="errorRegistro" class="alert alert-danger">{{ errorRegistro }}</div>
 
     <form [formGroup]="formRegistro" (ngSubmit)="registrarDemanda()">
+      <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        <span class="sf-campos-leyenda-item"><span class="sf-optional">(opcional)</span> Campo opcional</span>
+      </div>
       <div class="mb-3">
         <label class="form-label fw-semibold">Producto Solicitado <span class="sf-required">*</span></label>
         <input type="text" class="form-control shadow-sm" formControlName="productoSolicitado"

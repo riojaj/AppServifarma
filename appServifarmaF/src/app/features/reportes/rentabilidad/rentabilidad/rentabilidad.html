@@ -200,6 +200,10 @@
         <p>No hay productos con ventas en el periodo seleccionado.</p>
       </div>
 
+      <div *ngIf="productosDetalle.length > 0" class="mb-2">
+        <app-leyenda-estados titulo="Resultado por producto" [items]="leyendaMargen"></app-leyenda-estados>
+      </div>
+
       <div *ngIf="productosDetalle.length > 0" class="table-responsive">
         <table class="table tabla-rentabilidad align-middle mb-0">
           <thead>

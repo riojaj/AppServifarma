@@ -161,6 +161,8 @@
       </div>
 
       <ng-container *ngIf="alertas.length > 0">
+        <app-leyenda-estados titulo="Severidad" [items]="leyendaSeveridades"></app-leyenda-estados>
+        <app-leyenda-estados titulo="Estados" [items]="leyendaEstados"></app-leyenda-estados>
         <div class="table-wrap">
           <table class="tabla">
             <thead>

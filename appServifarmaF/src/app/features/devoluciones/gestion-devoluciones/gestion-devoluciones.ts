@@ -19,6 +19,8 @@ import {
   VentaDevolucionDisponible
 } from '../../../core/models/devolucion.model';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 import * as jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -48,11 +50,32 @@ interface RepartoPago {
 @Component({
   selector: 'app-gestion-devoluciones',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './gestion-devoluciones.html',
   styleUrls: ['./gestion-devoluciones.css']
 })
 export class GestionDevolucionesComponent implements OnInit {
+
+  readonly leyendaEstadosVenta: LeyendaItem[] = [
+    crearLeyenda('Completada', 'exito', 'Venta cobrada, apta para devolución'),
+    crearLeyenda('Pendiente', 'alerta', 'Cobro aún no confirmado'),
+    crearLeyenda('Anulada', 'peligro', 'Venta anulada, no admite devolución')
+  ];
+  readonly leyendaEstadosPago: LeyendaItem[] = [
+    crearLeyenda('Confirmado', 'exito', 'Pago aceptado'),
+    crearLeyenda('Pendiente', 'alerta', 'Pago en espera de confirmación'),
+    crearLeyenda('Rechazado', 'peligro', 'Pago rechazado'),
+    crearLeyenda('Expirado', 'neutro', 'Tiempo de pago agotado')
+  ];
+  readonly leyendaEstadosDevolucion: LeyendaItem[] = [
+    crearLeyenda('Aprobada', 'exito', 'Devolución autorizada y registrada'),
+    crearLeyenda('Pendiente', 'alerta', 'En espera de autorización'),
+    crearLeyenda('Rechazada', 'peligro', 'Devolución no autorizada')
+  ];
+  readonly leyendaTiposDevolucion: LeyendaItem[] = [
+    crearLeyenda('Total', 'peligro', 'Se devuelve toda la venta'),
+    crearLeyenda('Parcial', 'info', 'Se devuelve solo parte de los productos')
+  ];
 
   readonly motivosFrecuentes = [
     'Producto en mal estado',

@@ -54,6 +54,9 @@
       Calculando contenido por ubicación... {{ progresoContenido }}/{{ totalLotesContenido }} lotes
     </div>
 
+    <app-leyenda-estados titulo="Tipos de ubicación" [items]="leyendaTipos"></app-leyenda-estados>
+    <app-leyenda-estados titulo="Estados" [items]="leyendaEstados"></app-leyenda-estados>
+
     <div class="table-responsive">
       <table class="table ubi-tabla align-middle mb-0">
         <thead>
@@ -235,6 +238,10 @@
     </div>
     <div class="ubi-modal-body">
       <form [formGroup]="formUbicacion">
+        <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        </div>
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label ubi-label">Código <span class="sf-required">*</span></label>

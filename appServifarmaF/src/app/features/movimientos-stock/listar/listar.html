@@ -70,6 +70,9 @@
   <!-- ======== TABLA ======== -->
   <div *ngIf="!cargando && !error" class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="card-body p-0">
+      <div class="px-3 pt-3">
+        <app-leyenda-estados titulo="Tipos de movimiento" [items]="leyendaTipos"></app-leyenda-estados>
+      </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0" style="font-size: 0.9rem;">
           <thead class="table-light" style="border-bottom: 2px solid #e9ecef;">

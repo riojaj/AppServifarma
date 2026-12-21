@@ -57,11 +57,10 @@
       </div>
       <div class="pg-campo">
         <label for="pgCategoria">Categoría</label>
-        <select id="pgCategoria" class="form-select form-select-sm" [(ngModel)]="categoriaIdSeleccionada"
-                (change)="onCategoriaChange()" aria-label="Filtrar por categoría">
-          <option [ngValue]="null">Todas las categorías</option>
-          <option *ngFor="let cat of categorias" [ngValue]="cat.id">{{ cat.nombre }}</option>
-        </select>
+        <app-searchable-select id="pgCategoria" [small]="true" [(ngModel)]="categoriaIdSeleccionada"
+          [items]="categorias" valueKey="id" labelKey="nombre"
+          [allowEmpty]="true" emptyLabel="Todas las categorías"
+          placeholder="Buscar categoría..." (change)="onCategoriaChange()"></app-searchable-select>
       </div>
       <span *ngIf="actualizando" class="pg-actualizando" role="status">
         <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Actualizando...
@@ -350,6 +349,8 @@
             <span>Lotes vencidos con stock</span>
           </div>
         </div>
+
+        <app-leyenda-estados titulo="Días restantes de vencimiento" [items]="leyendaVencimientos"></app-leyenda-estados>
 
         <div class="table-responsive pg-tabla-wrap" *ngIf="d.vencimientos.urgentes.length > 0">
           <table class="table table-sm align-middle mb-0">

@@ -16,6 +16,7 @@ import { Producto } from '../../../core/models/producto.model';
 import { Cliente } from '../../../core/models/cliente.model';
 import { environment } from '../../../../environments/environment';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 // ===== IMPORTACIONES PARA PDF =====
 import * as jsPDF from 'jspdf';
@@ -32,12 +33,23 @@ const LOGO_BOTICA = '/logoServifarma.jpeg';
 @Component({
   selector: 'app-listar-ventas',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule, LeyendaEstadosComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit {
   // ======== PROPIEDADES DEL LISTADO ========
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Completada', 'exito', 'Venta cobrada y registrada'),
+    crearLeyenda('Pendiente', 'alerta', 'Venta registrada, cobro aún no confirmado'),
+    crearLeyenda('Anulada', 'neutro', 'Venta anulada o devuelta, sin efecto en caja')
+  ];
+  readonly leyendaCobro: LeyendaItem[] = [
+    crearLeyenda('Pendiente', 'alerta', 'Cobro iniciado, esperando confirmación'),
+    crearLeyenda('Confirmado', 'exito', 'Pago aceptado por la pasarela'),
+    crearLeyenda('Rechazado', 'peligro', 'Pago rechazado; no se acreditó'),
+    crearLeyenda('Expirado', 'neutro', 'Tiempo de pago agotado')
+  ];
   ventas: Venta[] = [];
   ventasFiltradas: Venta[] = [];
   ventasPaginadas: Venta[] = [];
@@ -247,11 +259,11 @@ export class ListarComponent implements OnInit {
 
   getEstadoBadge(estado: string): string {
     const map: { [key: string]: string } = {
-      'completada': 'bg-success',
-      'anulada': 'bg-danger',
-      'pendiente': 'bg-warning'
+      'completada': 'sf-badge sf-estado-exito',
+      'anulada': 'sf-badge sf-estado-neutro',
+      'pendiente': 'sf-badge sf-estado-alerta'
     };
-    return map[estado] || 'bg-secondary';
+    return map[estado] || 'sf-badge sf-estado-neutro';
   }
 
   // ======== MODAL DE REGISTRO ========
@@ -361,24 +373,23 @@ export class ListarComponent implements OnInit {
       return;
     }
 
-    // Verificar caché
-    if (this.dniCache.has(this.dniBusqueda)) {
-      const cached = this.dniCache.get(this.dniBusqueda)!;
-      if (cached.success && cached.data) {
-        this.nombreCliente = cached.data.nombreCompleto;
-        this.datosDesdeReniec = true;
-        this.telefonoCliente = '';
-        this.emailCliente = '';
-        Swal.fire({
-          title: 'Datos de RENIEC (caché)',
-          text: `Nombre: ${this.nombreCliente}`,
-          icon: 'info',
-          timer: 1500,
-          showConfirmButton: false,
-          customClass: { popup: 'swal-farmaceutico' }
-        });
-        return;
-      }
+    // Verificar caché solo con resultados exitosos
+    const cached = this.dniCache.get(this.dniBusqueda);
+    if (cached && cached.success && cached.data) {
+      this.nombreCliente = cached.data.nombreCompleto ||
+        `${cached.data.nombres} ${cached.data.apellidoPaterno} ${cached.data.apellidoMaterno}`;
+      this.datosDesdeReniec = true;
+      this.telefonoCliente = '';
+      this.emailCliente = '';
+      Swal.fire({
+        title: 'Datos de RENIEC (caché)',
+        text: `Nombre: ${this.nombreCliente}`,
+        icon: 'info',
+        timer: 1500,
+        showConfirmButton: false,
+        customClass: { popup: 'swal-farmaceutico' }
+      });
+      return;
     }
 
     this.buscarClienteCargando = true;
@@ -421,9 +432,8 @@ export class ListarComponent implements OnInit {
     this.reniecService.consultarPorDni(dni).subscribe({
       next: (response: ReniecResponse) => {
         this.buscarClienteCargando = false;
-        // Guardar en caché
-        this.dniCache.set(dni, response);
         if (response.success && response.data) {
+          this.dniCache.set(dni, response);
           this.nombreCliente = response.data.nombreCompleto ||
             `${response.data.nombres} ${response.data.apellidoPaterno} ${response.data.apellidoMaterno}`;
           this.datosDesdeReniec = true;
@@ -436,36 +446,49 @@ export class ListarComponent implements OnInit {
             customClass: { popup: 'swal-farmaceutico' }
           });
         } else {
-          this.clienteEncontrado = null;
-          this.nombreCliente = '';
-          this.telefonoCliente = '';
-          this.emailCliente = '';
-          Swal.fire({
-            title: 'No encontrado',
-            text: response.message || 'DNI no encontrado en RENIEC. Ingresa el nombre manualmente.',
-            icon: 'warning',
-            customClass: { popup: 'swal-farmaceutico' }
-          });
+          this.mostrarDniNoEncontrado();
         }
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.buscarClienteCargando = false;
         console.error('Error al consultar RENIEC:', err);
-        let mensaje = 'Error al consultar RENIEC. Ingresa el nombre manualmente.';
+        if (err.status === 404 || err.status === 400) {
+          this.mostrarDniNoEncontrado();
+          this.cdr.detectChanges();
+          return;
+        }
+        let mensaje = 'No se pudo consultar RENIEC. Ingresa el nombre manualmente.';
         if (err.status === 429) mensaje = 'Límite de consultas alcanzado. Intenta mañana.';
         else if (err.status === 401 || err.status === 403) mensaje = 'Credenciales inválidas. Contacta al administrador.';
+        else if (err.status === 502) mensaje = err.error?.message || 'Servicio RENIEC no disponible. Ingresa el nombre manualmente.';
         Swal.fire({
           title: 'Error',
           text: mensaje,
           icon: 'error',
           customClass: { popup: 'swal-farmaceutico' }
         });
+        this.clienteEncontrado = null;
         this.nombreCliente = '';
         this.telefonoCliente = '';
         this.emailCliente = '';
+        this.datosDesdeReniec = false;
         this.cdr.detectChanges();
       }
+    });
+  }
+
+  private mostrarDniNoEncontrado(): void {
+    this.clienteEncontrado = null;
+    this.nombreCliente = '';
+    this.telefonoCliente = '';
+    this.emailCliente = '';
+    this.datosDesdeReniec = false;
+    Swal.fire({
+      title: 'DNI no encontrado',
+      text: 'El DNI ingresado no fue encontrado. Puedes ingresar el nombre del cliente manualmente.',
+      icon: 'warning',
+      customClass: { popup: 'swal-farmaceutico' }
     });
   }
 
@@ -930,12 +953,12 @@ export class ListarComponent implements OnInit {
 
   getEstadoCobroBadge(estado?: string): string {
     const mapa: { [key: string]: string } = {
-      'PENDIENTE': 'text-bg-warning',
-      'CONFIRMADO': 'text-bg-success',
-      'RECHAZADO': 'text-bg-danger',
-      'EXPIRADO': 'text-bg-secondary'
+      'PENDIENTE': 'sf-badge sf-estado-alerta',
+      'CONFIRMADO': 'sf-badge sf-estado-exito',
+      'RECHAZADO': 'sf-badge sf-estado-peligro',
+      'EXPIRADO': 'sf-badge sf-estado-neutro'
     };
-    return mapa[estado || ''] || 'text-bg-secondary';
+    return mapa[estado || ''] || 'sf-badge sf-estado-neutro';
   }
 
   getEstadoCobroTexto(estado?: string): string {

@@ -41,6 +41,9 @@
     </div>
   </div>
 
+  <!-- ======== LEYENDA DE ESTADOS ======== -->
+  <app-leyenda-estados titulo="Estados de venta" [items]="leyendaEstados"></app-leyenda-estados>
+
   <!-- ======== TABLA ======== -->
   <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
     <div class="card-body p-0">
@@ -166,6 +169,11 @@
         <div *ngIf="errorRegistro" class="alert alert-danger">{{ errorRegistro }}</div>
 
         <form [formGroup]="formRegistro">
+          <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+            <span class="sf-campos-leyenda-item"><span class="sf-optional">(opcional)</span> Campo opcional</span>
+          </div>
           <!-- ===== DATOS DEL CLIENTE ===== -->
           <div class="row g-3">
             <div class="col-md-6">
@@ -719,6 +727,7 @@
           <div *ngIf="!cargandoPagos && pagosVenta.length === 0" class="text-muted small mt-2">
             Esta venta no tiene pagos detallados registrados.
           </div>
+          <app-leyenda-estados titulo="Estados de cobro" [items]="leyendaCobro"></app-leyenda-estados>
           <div class="table-responsive mt-2" *ngIf="!cargandoPagos && pagosVenta.length > 0">
             <table class="table table-sm align-middle">
               <thead>

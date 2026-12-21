@@ -6,15 +6,25 @@ import { BitacoraService } from '../../../core/services/bitacora';
 import { BitacoraComunicacion, BitacoraComunicacionRequest } from '../../../core/models/bitacora-comunicacion.model';
 import { AuthService } from '../../../core/auth';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 @Component({
   selector: 'app-listar-bitacora',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, LeyendaEstadosComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit, OnDestroy {
+  readonly leyendaTipos: LeyendaItem[] = [
+    crearLeyenda('Novedad', 'info', 'Aviso general para el equipo'),
+    crearLeyenda('Recordatorio', 'alerta', 'Tarea o pendiente a recordar'),
+    crearLeyenda('Incidencia', 'peligro', 'Problema que requiere atención')
+  ];
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Leído', 'exito', 'Mensaje revisado'),
+    crearLeyenda('No leído', 'amarillo', 'Mensaje pendiente de revisar')
+  ];
   // ========== PAGINACIÓN ==========
   itemsPorPagina: number = 7;
   paginaActual: number = 1;

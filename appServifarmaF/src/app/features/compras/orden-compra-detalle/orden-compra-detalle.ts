@@ -9,15 +9,30 @@ import { CorreoAdminService } from '../../../core/services/correo-admin';
 import { CorreoCola } from '../../../core/models/correo.model';
 import { CanalEnvio, EstadoOrden, OrdenCompra, OrdenCompraDetalle } from '../../../core/models/orden-compra.model';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 @Component({
   selector: 'app-orden-compra-detalle',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LeyendaEstadosComponent],
   templateUrl: './orden-compra-detalle.html',
   styleUrls: ['./orden-compra-detalle.css']
 })
 export class OrdenCompraDetalleComponent implements OnInit {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Borrador', 'alerta', 'Editable, aún no enviada'),
+    crearLeyenda('Enviada', 'info', 'Enviada al proveedor'),
+    crearLeyenda('Recibida', 'exito', 'Mercadería recibida'),
+    crearLeyenda('Anulada', 'neutro', 'Orden cancelada')
+  ];
+  readonly leyendaCorreo: LeyendaItem[] = [
+    crearLeyenda('Enviado', 'exito', 'Correo entregado al proveedor'),
+    crearLeyenda('Pendiente', 'info', 'En cola de envío'),
+    crearLeyenda('En espera de conexión', 'alerta', 'Se reintentará al recuperar conexión'),
+    crearLeyenda('Enviando', 'cyan', 'Intento de envío en curso'),
+    crearLeyenda('Fallido', 'peligro', 'No se pudo enviar el correo'),
+    crearLeyenda('Cancelado', 'neutro', 'Envío cancelado')
+  ];
   orden: OrdenCompra | null = null;
   cargando: boolean = true;
   procesando: boolean = false;

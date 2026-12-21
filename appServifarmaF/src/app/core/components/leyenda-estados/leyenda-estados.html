@@ -1,0 +1,7 @@
+<div class="sf-leyenda" role="note" [attr.aria-label]="titulo + ' de colores de estados'">
+  <span class="sf-leyenda-titulo"><i class="bi bi-palette2" aria-hidden="true"></i> {{ titulo }}:</span>
+  <span class="sf-leyenda-item" *ngFor="let item of items" [title]="item.descripcion || item.etiqueta">
+    <span class="sf-leyenda-chip" [style.color]="item.color" [style.backgroundColor]="item.fondo">{{ item.etiqueta }}</span>
+    <span class="sf-leyenda-desc" *ngIf="item.descripcion">{{ item.descripcion }}</span>
+  </span>
+</div>

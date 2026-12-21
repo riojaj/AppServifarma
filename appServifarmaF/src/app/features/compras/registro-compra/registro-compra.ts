@@ -12,6 +12,8 @@ import { OrdenCompraService } from '../../../core/services/orden-compra';
 import { ProductoService } from '../../../core/services/producto';
 import { ProveedorService } from '../../../core/services/proveedor';
 import { UbicacionService } from '../../../core/services/ubicacion';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 interface LineaForm extends RegistroCompraLineaRequest {
   productoNombre: string;
@@ -25,7 +27,7 @@ const MAX_SUGERENCIAS = 12;
 @Component({
   selector: 'app-registro-compra',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './registro-compra.html',
   styleUrls: ['./registro-compra.css']
 })
@@ -34,6 +36,18 @@ export class RegistroCompraComponent implements OnInit {
   cargando = false;
   guardando = false;
   umbralMeses = 6;
+
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Borrador', 'alerta', 'Registrada, aún no enviada al proveedor'),
+    crearLeyenda('Enviada', 'info', 'Enviada al proveedor, pendiente de recepción'),
+    crearLeyenda('Recibida', 'exito', 'Mercadería recibida e ingresada al stock'),
+    crearLeyenda('Anulada', 'neutro', 'Compra cancelada, no afecta al stock')
+  ];
+  readonly leyendaRecepcion: LeyendaItem[] = [
+    crearLeyenda('Pendiente', 'alerta', 'Aún no se ha recibido mercadería'),
+    crearLeyenda('Parcial', 'info', 'Se recibió solo parte de la mercadería'),
+    crearLeyenda('Recibida', 'exito', 'Mercadería recibida por completo')
+  ];
 
   proveedores: Proveedor[] = [];
   productos: Producto[] = [];
@@ -463,7 +477,7 @@ export class RegistroCompraComponent implements OnInit {
     this.cargando = true;
     this.ordenCompraService.listarCompras().subscribe({
       next: (data) => {
-        this.comprasPendientes = (data || []).filter(c => c.estado !== 'anulada' && c.estadoRecepcion !== 'recibida');
+        this.comprasPendientes = (data || []).filter(c => c.estado !== 'anulada' && c.estadoRecepcion !== 'recibida' && !!c.numeroFactura);
         this.cargando = false;
         this.cdr.detectChanges();
       },
@@ -711,11 +725,22 @@ export class RegistroCompraComponent implements OnInit {
     ejecutar();
   }
 
+  badgeEstado(estado?: string): string {
+    switch ((estado || '').toLowerCase()) {
+      case 'borrador': return 'sf-estado-alerta';
+      case 'enviada': return 'sf-estado-info';
+      case 'recibida': return 'sf-estado-exito';
+      case 'anulada': return 'sf-estado-neutro';
+      case 'parcial': return 'sf-estado-info';
+      default: return 'sf-estado-neutro';
+    }
+  }
+
   badgeRecepcion(estado?: string): string {
-    switch (estado) {
-      case 'recibida': return 'bg-success';
-      case 'parcial': return 'bg-warning text-dark';
-      default: return 'bg-secondary';
+    switch ((estado || '').toLowerCase()) {
+      case 'recibida': return 'sf-estado-exito';
+      case 'parcial': return 'sf-estado-info';
+      default: return 'sf-estado-alerta';
     }
   }
 

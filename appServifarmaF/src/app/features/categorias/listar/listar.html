@@ -157,6 +157,12 @@
   <div class="categoria-panel-body">
     <form #formCategoria="ngForm" class="needs-validation" novalidate>
 
+      <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        <span class="sf-campos-leyenda-item"><span class="sf-optional">(opcional)</span> Campo opcional</span>
+      </div>
+
       <!-- Nombre -->
       <div class="mb-3">
         <label for="nombreCategoria" class="form-label fw-semibold text-secondary">

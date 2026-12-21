@@ -1,0 +1,44 @@
+:host { display: block; position: relative; }
+.ss-wrap { position: relative; }
+.ss-input { padding-right: 2rem; }
+.ss-caret {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  color: #6c757d;
+  pointer-events: none;
+}
+.ss-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  min-width: 220px;
+  max-height: 250px;
+  overflow-y: auto;
+  margin-top: 2px;
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 0.375rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  z-index: 2000;
+}
+.ss-item {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  line-height: 1.25;
+}
+.ss-item:hover,
+.ss-item.resaltado { background: #e7f1ff; }
+.ss-label { display: block; font-weight: 600; }
+.ss-extra { font-weight: 400; color: #6c757d; }
+.ss-sub { display: block; color: #6c757d; font-size: 0.78rem; }
+.ss-vacio { padding: 0.45rem 0.6rem; color: #6c757d; font-size: 0.85rem; }
+:host(.ng-invalid.ng-touched) .ss-input,
+.ss-input.is-invalid { border-color: #dc3545; }

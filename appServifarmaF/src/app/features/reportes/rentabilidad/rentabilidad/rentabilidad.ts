@@ -10,6 +10,7 @@ import {
   ReporteRentabilidad,
   RentabilidadCategoria
 } from '../../../../core/models/rentabilidad.model';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../../core/components/leyenda-estados/leyenda-estados';
 
 type RangoRapidos = 'hoy' | 'semana' | 'mes' | 'trimestre' | '12meses' | 'personalizado';
 type DetalleMargen = 'mejores' | 'peores';
@@ -49,11 +50,16 @@ const pluginValoresMargen: Plugin<'bar'> = {
 @Component({
   selector: 'app-rentabilidad',
   standalone: true,
-  imports: [CommonModule, FormsModule, BaseChartDirective],
+  imports: [CommonModule, FormsModule, BaseChartDirective, LeyendaEstadosComponent],
   templateUrl: './rentabilidad.html',
   styleUrls: ['./rentabilidad.css']
 })
 export class RentabilidadComponent implements OnInit, OnDestroy {
+
+  readonly leyendaMargen: LeyendaItem[] = [
+    crearLeyenda('Ganancia', 'exito', 'Margen positivo: ingresos mayores a costos'),
+    crearLeyenda('Pérdida', 'peligro', 'Margen negativo: los costos superan los ingresos')
+  ];
 
   private peticionReporte?: Subscription;
   private peticionExportacion?: Subscription;

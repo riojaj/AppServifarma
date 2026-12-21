@@ -594,8 +594,8 @@ button:disabled {
 }
 
 .estado-pendiente {
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: #92400e;
+  background: #fef3c7;
 }
 
 .estado-en_espera_conexion {

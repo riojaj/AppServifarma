@@ -1,0 +1,39 @@
+<div class="ss-wrap" [class.ss-sm]="small">
+  <input
+    type="text"
+    class="form-control ss-input"
+    [class.form-control-sm]="small"
+    [class.is-invalid]="invalid"
+    [value]="texto"
+    [disabled]="disabled"
+    [placeholder]="placeholder"
+    autocomplete="off"
+    (focus)="alEnfocar($event)"
+    (input)="alEscribir($event)"
+    (blur)="alDesenfocar()"
+    (keydown)="alTeclar($event)">
+  <i class="bi bi-chevron-down ss-caret" aria-hidden="true"></i>
+  <div class="ss-list" *ngIf="abierto">
+    <button
+      type="button"
+      class="ss-item"
+      *ngIf="allowEmpty"
+      (mousedown)="$event.preventDefault(); seleccionarVacio()">
+      <span class="ss-label">{{ emptyLabel }}</span>
+    </button>
+    <button
+      type="button"
+      class="ss-item"
+      *ngFor="let item of filtrados; let i = index"
+      [class.resaltado]="i === resaltado"
+      (mouseenter)="resaltado = i"
+      (mousedown)="$event.preventDefault(); seleccionar(item)">
+      <span class="ss-label">
+        {{ etiqueta(item) }}
+        <span class="ss-extra" *ngIf="etiquetaExtra(item)">({{ etiquetaExtra(item) }})</span>
+      </span>
+      <small class="ss-sub" *ngIf="subEtiqueta(item)">{{ subEtiqueta(item) }}</small>
+    </button>
+    <div class="ss-vacio" *ngIf="!filtrados.length && !allowEmpty">{{ emptyMessage }}</div>
+  </div>
+</div>

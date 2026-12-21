@@ -19,6 +19,8 @@ import {
   StockCritico,
   VencimientoUrgente
 } from '../../../core/services/indicadores-gerenciales';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 type FiltroActivo = 'hoy' | 'semana' | 'mes' | 'trimestre' | '12meses' | 'personalizado';
 type TopMetrica = 'unidades' | 'importe';
@@ -33,12 +35,19 @@ const REFRESCO_MS = 5 * 60 * 1000;
 @Component({
   selector: 'app-panel-gerencial',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, BaseChartDirective],
+  imports: [CommonModule, FormsModule, RouterModule, BaseChartDirective, LeyendaEstadosComponent, SearchableSelectComponent],
   providers: [provideCharts(withDefaultRegisterables())],
   templateUrl: './panel-gerencial.html',
   styleUrls: ['./panel-gerencial.css']
 })
 export class PanelGerencialComponent implements OnInit {
+  readonly leyendaVencimientos: LeyendaItem[] = [
+    crearLeyenda('Vencido', 'peligro', 'Lote vencido con stock disponible'),
+    crearLeyenda('≤ 30 días', 'peligro', 'Dentro del umbral crítico'),
+    crearLeyenda('≤ 60 días', 'alerta', 'Dentro del umbral de alerta'),
+    crearLeyenda('≤ 90 días', 'info', 'Dentro del umbral informativo'),
+    crearLeyenda('> 90 días', 'neutro', 'Sin urgencia de vencimiento')
+  ];
   @ViewChild('evolucionChartRef') evolucionChartRef?: BaseChartDirective;
   @ViewChild('topChartRef') topChartRef?: BaseChartDirective;
   @ViewChild('pagoChartRef') pagoChartRef?: BaseChartDirective;
@@ -648,15 +657,15 @@ export class PanelGerencialComponent implements OnInit {
   claseBadgeDias(urgente: VencimientoUrgente): string {
     const vencimientos = this.datos?.vencimientos;
     if (urgente.vencido || urgente.diasRestantes < 0 || urgente.diasRestantes <= (vencimientos?.umbral30Dias ?? 30)) {
-      return 'text-bg-danger';
+      return 'sf-badge sf-estado-peligro';
     }
     if (urgente.diasRestantes <= (vencimientos?.umbral60Dias ?? 60)) {
-      return 'text-bg-warning';
+      return 'sf-badge sf-estado-alerta';
     }
     if (urgente.diasRestantes <= (vencimientos?.umbral90Dias ?? 90)) {
-      return 'text-bg-info';
+      return 'sf-badge sf-estado-info';
     }
-    return 'text-bg-secondary';
+    return 'sf-badge sf-estado-neutro';
   }
 
   textoDiasRestantes(urgente: VencimientoUrgente): string {

@@ -51,6 +51,9 @@
 
       <div *ngIf="!cargando">
 
+        <app-leyenda-estados titulo="Roles" [items]="leyendaRoles"></app-leyenda-estados>
+        <app-leyenda-estados titulo="Estados" [items]="leyendaEstados"></app-leyenda-estados>
+
         <div class="table-responsive d-none d-md-block">
           <table class="table table-hover align-middle usuarios-tabla">
             <thead>
@@ -269,10 +272,10 @@
 
         <div class="form-group">
           <label class="form-label required">Rol</label>
-          <select class="form-select" [(ngModel)]="usuarioForm.rolId" name="rolId" required
-            [class.is-invalid]="formUsuario.submitted && !usuarioForm.rolId">
-            <option *ngFor="let rol of roles" [value]="rol.id">{{ rol.nombre }}</option>
-          </select>
+          <app-searchable-select [(ngModel)]="usuarioForm.rolId" name="rolId"
+            [items]="roles" valueKey="id" labelKey="nombre"
+            [invalid]="formUsuario.submitted && !usuarioForm.rolId"
+            placeholder="Escriba para buscar el rol..."></app-searchable-select>
           <small class="form-text text-muted">Define los permisos del usuario en el sistema</small>
           <div class="sf-field-error" *ngIf="formUsuario.submitted && !usuarioForm.rolId">
             <i class="bi bi-exclamation-circle"></i><span>El rol es obligatorio: selecciónelo de la lista.</span>

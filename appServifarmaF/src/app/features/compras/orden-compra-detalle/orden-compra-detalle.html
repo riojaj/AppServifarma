@@ -21,12 +21,14 @@
         <div>
           <h1>
             {{ orden.numero }}
-            <span class="pill" [ngClass]="'pill-' + orden.estado">{{ orden.estado }}</span>
+            <span class="pill" [ngClass]="'pill-' + orden.estado">{{ orden.estado | titlecase }}</span>
           </h1>
           <p><i class="bi bi-calendar3 me-1"></i>Creada el {{ orden.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</p>
         </div>
       </div>
     </header>
+
+    <app-leyenda-estados titulo="Estados de orden" [items]="leyendaEstados"></app-leyenda-estados>
 
     <!-- ===== Progreso ===== -->
     <div class="steps" *ngIf="orden.estado !== 'anulada'">
@@ -59,6 +61,11 @@
           <div class="card-head">
             <h3><i class="bi bi-box-seam"></i> Productos de la orden</h3>
             <span class="count">{{ orden.detalles.length }}</span>
+          </div>
+
+          <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
           </div>
 
           <div class="table-wrap">
@@ -170,6 +177,7 @@
                   Próximo: {{ estadoCorreo.proximoIntento | date:'dd/MM/yyyy HH:mm' }}
                 </span>
               </div>
+              <app-leyenda-estados titulo="Estados del correo" [items]="leyendaCorreo"></app-leyenda-estados>
             </div>
 
             <div class="resumen">

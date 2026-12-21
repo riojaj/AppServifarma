@@ -137,6 +137,12 @@
   <div class="proveedor-panel-body">
     <form #formProveedor="ngForm" novalidate>
 
+      <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+        <span class="sf-campos-leyenda-item"><span class="sf-optional">(opcional)</span> Campo opcional</span>
+      </div>
+
       <!-- RUC -->
       <div class="mb-3">
         <label for="rucProveedor" class="form-label fw-semibold text-secondary">

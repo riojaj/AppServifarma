@@ -124,7 +124,7 @@ public class ReniecController {
             }
             if (e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.FORBIDDEN) {
                 log.error("❌ Token inválido para DNI: {}", dni);
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                         .body(new ReniecResponse(false, null, "Token de API inválido. Verifique su suscripción."));
             }
             if (e.getStatusCode() == HttpStatus.NOT_FOUND) {

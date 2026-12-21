@@ -19,17 +19,26 @@ import {
   CorreoTipo,
   ResultadoIntento
 } from '../../../core/models/correo.model';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 type PestanaCorreo = 'smtp' | 'historial';
 
 @Component({
   selector: 'app-configuracion-correo',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LeyendaEstadosComponent],
   templateUrl: './configuracion-correo.html',
   styleUrls: ['./configuracion-correo.css']
 })
 export class ConfiguracionCorreoComponent implements OnInit, OnDestroy {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Enviado', 'exito', 'Correo entregado correctamente'),
+    crearLeyenda('Pendiente', 'alerta', 'En cola, aún no enviado'),
+    crearLeyenda('En espera de conexión', 'naranja', 'Se reintentará al recuperar conexión'),
+    crearLeyenda('Enviando', 'cyan', 'Envío en curso'),
+    crearLeyenda('Fallido', 'peligro', 'Error en el envío'),
+    crearLeyenda('Cancelado', 'neutro', 'Envío cancelado')
+  ];
   pestanaActiva: PestanaCorreo = 'smtp';
 
   config: CorreoConfiguracion = this.configuracionPorDefecto();

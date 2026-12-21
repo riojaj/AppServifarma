@@ -16,6 +16,7 @@ import {
   TipoUbicacion,
   Ubicacion
 } from '../../core/models/ubicacion.model';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../core/components/leyenda-estados/leyenda-estados';
 
 interface ContenidoUbicacion {
   loteId: number;
@@ -29,11 +30,21 @@ interface ContenidoUbicacion {
 @Component({
   selector: 'app-ubicaciones',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule, LeyendaEstadosComponent],
   templateUrl: './ubicaciones.html',
   styleUrls: ['./ubicaciones.css']
 })
 export class UbicacionesComponent implements OnInit, OnDestroy {
+  readonly leyendaTipos: LeyendaItem[] = [
+    crearLeyenda('Almacén', 'info', 'Guardado general de mercadería'),
+    crearLeyenda('Vitrina', 'exito', 'Exhibición y venta directa'),
+    crearLeyenda('Estante', 'violeta', 'Estantería de apoyo'),
+    crearLeyenda('Refrigerado', 'cyan', 'Productos de cadena de frío')
+  ];
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Activa', 'exito', 'Disponible para almacenar stock'),
+    crearLeyenda('Inactiva', 'neutro', 'Fuera de uso')
+  ];
   vista: 'ubicaciones' | 'integridad' = 'ubicaciones';
   isAdmin = false;
   public Math = Math;

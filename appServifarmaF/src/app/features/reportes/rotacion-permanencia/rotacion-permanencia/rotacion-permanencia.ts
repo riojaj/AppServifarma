@@ -12,6 +12,8 @@ import {
 } from '../../../../core/models/rotacion-permanencia.model';
 import { CategoriaService } from '../../../../core/services/categoria';
 import { ReporteService } from '../../../../core/services/reporte';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../../core/components/searchable-select/searchable-select';
 
 type TablaRotacion = 'productos' | 'lotes';
 type RangoRapidos = 'hoy' | 'semana' | 'mes' | 'trimestre' | '12meses' | 'personalizado';
@@ -35,11 +37,17 @@ const RESUMEN_VACIO: ResumenRotacion = {
 @Component({
   selector: 'app-rotacion-permanencia',
   standalone: true,
-  imports: [CommonModule, FormsModule, BaseChartDirective],
+  imports: [CommonModule, FormsModule, BaseChartDirective, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './rotacion-permanencia.html',
   styleUrls: ['./rotacion-permanencia.css']
 })
 export class RotacionPermanenciaComponent implements OnInit, OnDestroy {
+
+  readonly leyendaRotacion: LeyendaItem[] = [
+    crearLeyenda('Alta', 'exito', 'Venta rápida; el stock se renueva pronto'),
+    crearLeyenda('Media', 'alerta', 'Rotación moderada'),
+    crearLeyenda('Baja', 'peligro', 'Poca salida; riesgo de vencimiento o inmovilización')
+  ];
 
   private peticionCategorias?: Subscription;
   private peticionReporte?: Subscription;

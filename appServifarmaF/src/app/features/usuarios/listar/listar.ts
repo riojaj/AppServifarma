@@ -6,15 +6,25 @@ import { Subject, finalize, takeUntil } from 'rxjs';
 import { UsuarioService } from '../../../core/services/usuario';
 import { AuthService } from '../../../core/auth';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 @Component({
   selector: 'app-listar-usuarios',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarUsuariosComponent implements OnInit, OnDestroy {
+  readonly leyendaRoles: LeyendaItem[] = [
+    crearLeyenda('Administrador', 'info', 'Acceso total al sistema'),
+    crearLeyenda('Vendedor', 'exito', 'Acceso a ventas e inventario')
+  ];
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Activo', 'exito', 'Puede iniciar sesión'),
+    crearLeyenda('Inactivo', 'peligro', 'No puede iniciar sesión')
+  ];
   usuarios: any[] = [];
   usuariosFiltrados: any[] = [];
   cargando: boolean = false;

@@ -11,7 +11,7 @@
     <div class="d-flex gap-2 align-items-center">
       <!-- Badge de estado -->
       <span class="badge rounded-pill px-4 py-2 shadow-sm"
-            [ngClass]="existeCajaAbierta ? 'bg-farma-success' : 'bg-farma-secondary'"
+            [ngClass]="existeCajaAbierta ? 'sf-badge sf-estado-exito' : 'sf-badge sf-estado-neutro'"
             style="font-size: 0.9rem; font-weight: 500; letter-spacing: 0.5px;">
         <i class="bi bi-circle-fill me-1" style="font-size: 0.6rem;"></i>
         {{ existeCajaAbierta ? 'CAJA ABIERTA' : 'CAJA CERRADA' }}
@@ -41,6 +41,11 @@
   <!-- ======== MENSAJE DE ERROR ======== -->
   <div *ngIf="errorMessage" class="alert alert-danger shadow-sm rounded-4">
     <i class="bi bi-exclamation-triangle me-2"></i> {{ errorMessage }}
+  </div>
+
+  <!-- ======== LEYENDA DE ESTADOS ======== -->
+  <div *ngIf="!cargando" class="mb-3">
+    <app-leyenda-estados titulo="Estados de caja" [items]="leyendaEstados"></app-leyenda-estados>
   </div>
 
   <!-- ======== CONTENIDO PRINCIPAL ======== -->
@@ -183,6 +188,10 @@
         <div *ngIf="errorApertura" class="alert alert-danger rounded-4">{{ errorApertura }}</div>
 
         <form [formGroup]="formApertura" (ngSubmit)="abrirCaja()">
+          <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+          </div>
           <div class="mb-3">
             <label class="form-label fw-semibold" style="color: #0f172a;">Monto de Apertura (S/) <span class="sf-required">*</span></label>
             <div class="input-group shadow-sm" style="border-radius: 30px; overflow: hidden;">
@@ -256,6 +265,10 @@
         </div>
 
         <form [formGroup]="formCierre" (ngSubmit)="cerrarCaja()">
+          <div class="sf-campos-leyenda" role="note" aria-label="Leyenda de campos">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="sf-campos-leyenda-item"><span class="sf-required">*</span> Campo obligatorio</span>
+          </div>
           <div class="mb-3">
             <label class="form-label fw-semibold" style="color: #0f172a;">Efectivo Contado (S/) <span class="sf-required">*</span></label>
             <div class="input-group shadow-sm" style="border-radius: 30px; overflow: hidden;">

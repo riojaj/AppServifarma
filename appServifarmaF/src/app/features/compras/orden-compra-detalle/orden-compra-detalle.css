@@ -49,10 +49,10 @@ h1 { margin: 0; font-size: 1.65rem; font-weight: 800; letter-spacing: -.02em; di
   font-size: .75rem; font-weight: 700; text-transform: capitalize; letter-spacing: 0;
 }
 .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.pill-borrador { background: #fffbeb; color: #b45309; }
-.pill-enviada  { background: #eff6ff; color: #1d4ed8; }
-.pill-recibida { background: #f0fdf4; color: #15803d; }
-.pill-anulada  { background: #f1f5f9; color: #64748b; }
+.pill-borrador { background: #fef3c7; color: #92400e; }
+.pill-enviada  { background: #dbeafe; color: #1d4ed8; }
+.pill-recibida { background: #dcfce7; color: #166534; }
+.pill-anulada  { background: #f1f5f9; color: #475569; }
 
 /* ===== Progreso ===== */
 .steps {
@@ -198,7 +198,7 @@ h1 { margin: 0; font-size: 1.65rem; font-weight: 800; letter-spacing: -.02em; di
 }
 
 .correo-enviado { color: #15803d; background: #f0fdf4; }
-.correo-pendiente { color: #1d4ed8; background: #eff6ff; }
+.correo-pendiente { color: #92400e; background: #fef3c7; }
 .correo-en_espera_conexion { color: #b45309; background: #fffbeb; }
 .correo-fallido { color: #b91c1c; background: #fef2f2; }
 .correo-cancelado { color: #64748b; background: #f1f5f9; }

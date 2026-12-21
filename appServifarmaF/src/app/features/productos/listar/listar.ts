@@ -11,6 +11,8 @@ import { Fabricante } from '../../../core/models/fabricante.model';
 import { AuthService } from '../../../core/auth';
 import Swal from 'sweetalert2';
 import { Subject, takeUntil } from 'rxjs';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
+import { SearchableSelectComponent } from '../../../core/components/searchable-select/searchable-select';
 
 /** Solo dígitos, entre 6 y 14 caracteres (cubre UPC-A, EAN-13, códigos internos, etc.) */
 const PATRON_CODIGO_BARRAS = /^[0-9]{6,14}$/;
@@ -18,11 +20,16 @@ const PATRON_CODIGO_BARRAS = /^[0-9]{6,14}$/;
 @Component({
   selector: 'app-listar-productos',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule, LeyendaEstadosComponent, SearchableSelectComponent],
   templateUrl: './listar.html',
   styleUrls: ['./listar.css']
 })
 export class ListarComponent implements OnInit, OnDestroy {
+  readonly leyendaStock: LeyendaItem[] = [
+    crearLeyenda('Con stock', 'exito', 'Más de 5 unidades disponibles'),
+    crearLeyenda('Stock bajo', 'alerta', 'Entre 1 y 5 unidades'),
+    crearLeyenda('Sin stock', 'peligro', '0 unidades disponibles')
+  ];
   // ======== PROPIEDADES ========
   productos: Producto[] = [];
   productosFiltrados: Producto[] = [];

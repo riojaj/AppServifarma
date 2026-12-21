@@ -5,15 +5,22 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { OrdenCompraService } from '../../../core/services/orden-compra';
 import { EstadoOrden, OrdenCompra } from '../../../core/models/orden-compra.model';
 import Swal from 'sweetalert2';
+import { crearLeyenda, LeyendaEstadosComponent, LeyendaItem } from '../../../core/components/leyenda-estados/leyenda-estados';
 
 @Component({
   selector: 'app-ordenes-compra',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LeyendaEstadosComponent],
   templateUrl: './ordenes-compra.html',
   styleUrls: ['./ordenes-compra.css']
 })
 export class OrdenesCompraComponent implements OnInit {
+  readonly leyendaEstados: LeyendaItem[] = [
+    crearLeyenda('Borrador', 'alerta', 'Orden en edición, aún no enviada'),
+    crearLeyenda('Enviada', 'info', 'Orden enviada al proveedor'),
+    crearLeyenda('Recibida', 'exito', 'Mercadería recibida en almacén'),
+    crearLeyenda('Anulada', 'neutro', 'Orden cancelada')
+  ];
   ordenes: OrdenCompra[] = [];
   estado: EstadoOrden | '' = '';
   cargando: boolean = false;

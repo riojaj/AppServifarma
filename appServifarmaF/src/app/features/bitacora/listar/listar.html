@@ -59,6 +59,12 @@
     </div>
   </div>
 
+  <!-- ======== LEYENDAS ======== -->
+  <ng-container *ngIf="!cargando && mensajesFiltrados.length > 0">
+    <app-leyenda-estados titulo="Tipos de mensaje" [items]="leyendaTipos"></app-leyenda-estados>
+    <app-leyenda-estados titulo="Estados" [items]="leyendaEstados"></app-leyenda-estados>
+  </ng-container>
+
   <!-- ======== LISTA DE MENSAJES (CON PAGINACIÓN) ======== -->
   <div *ngIf="!cargando" class="bitacora-grid">
 
