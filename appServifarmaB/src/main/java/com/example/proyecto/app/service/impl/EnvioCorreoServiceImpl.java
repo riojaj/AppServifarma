@@ -505,9 +505,15 @@ public class EnvioCorreoServiceImpl implements EnvioCorreoService {
 
     private CorreoPruebaResponse respuestaPruebaFallida(String destino, LocalDateTime fecha,
                                                         Exception error) {
+        String mensaje = SaneadorErrores.sanear(error);
+        if (error instanceof MailAuthenticationException) {
+            mensaje = "No se pudo autenticar con el servidor SMTP. Revisa el usuario y la contraseña. "
+                    + "Si usas Gmail, debes usar una contraseña de aplicación de 16 caracteres "
+                    + "(generada con la verificación en dos pasos activada), no tu contraseña normal.";
+        }
         return CorreoPruebaResponse.builder()
                 .enviado(false)
-                .mensaje(SaneadorErrores.sanear(error))
+                .mensaje(mensaje)
                 .destinatario(destino)
                 .fecha(fecha)
                 .build();

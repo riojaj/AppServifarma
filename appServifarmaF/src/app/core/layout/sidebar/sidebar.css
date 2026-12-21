@@ -42,30 +42,6 @@
   color: #fff;
 }
 
-/* Usuario */
-.sidebar-user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
-}
-
-.sidebar-user i {
-  font-size: 2rem;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.user-name {
-  font-weight: 600;
-  font-size: 0.92rem;
-  line-height: 1.2;
-}
-
-.user-role {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 0.78rem;
-}
-
 /* Navegación */
 .sidebar-nav {
   display: flex;

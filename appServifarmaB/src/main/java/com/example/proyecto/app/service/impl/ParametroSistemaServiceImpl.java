@@ -117,7 +117,14 @@ public class ParametroSistemaServiceImpl implements ParametroSistemaService {
     public void actualizarValorPorClave(String clave, String nuevoValor) {
         int updated = parametroRepository.updateValorByClave(clave, nuevoValor);
         if (updated == 0) {
-            throw new ResourceNotFoundException("Parámetro no encontrado con clave: " + clave);
+            // Upsert: en instalaciones nuevas algunos parámetros aún no existen
+            // (por ejemplo la hora del resumen diario de correos).
+            ParametroSistema entity = ParametroSistema.builder()
+                    .clave(clave)
+                    .valor(nuevoValor)
+                    .descripcion("Parámetro creado automáticamente")
+                    .build();
+            parametroRepository.save(entity);
         }
     }
 

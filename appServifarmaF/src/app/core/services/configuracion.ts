@@ -33,6 +33,11 @@ export class ConfiguracionService {
     return this.http.get<ConfiguracionesDinamicas>(this.apiDinamicaUrl);
   }
 
+  /** Guarda y aplica las configuraciones dinámicas directamente (solo ADMIN). */
+  guardarConfiguracionesDirecto(valores: Record<string, string>): Observable<{ mensaje: string }> {
+    return this.http.put<{ mensaje: string }>(this.apiDinamicaUrl, valores);
+  }
+
   /** Paso 1: valida la contraseña y envía el código de 6 dígitos por correo. */
   solicitarCodigo(contrasena: string): Observable<SolicitudCodigoResponse> {
     return this.http.post<SolicitudCodigoResponse>(

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
+import { SoundService } from './sound';
 
 export type TipoNotificacion = 'exito' | 'error' | 'advertencia' | 'info';
 
@@ -17,7 +18,10 @@ export class NotificacionService {
   private readonly notificacionesSubject = new BehaviorSubject<Notificacion[]>([]);
   readonly notificaciones$ = this.notificacionesSubject.asObservable();
 
+  constructor(private soundService: SoundService) {}
+
   private mostrar(tipo: TipoNotificacion, mensaje: string, duracionMs = 4000): void {
+    this.soundService.play(tipo);
     const id = ++this.contador;
     const actuales = this.notificacionesSubject.value;
     this.notificacionesSubject.next([...actuales, { id, tipo, mensaje }]);

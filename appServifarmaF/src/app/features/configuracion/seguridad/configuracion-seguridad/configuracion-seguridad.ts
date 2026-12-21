@@ -13,8 +13,9 @@ import { Router, RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ConfiguracionCorreoComponent } from '../../correo/configuracion-correo';
+import { SoundService } from '../../../../core/services/sound';
 
-type SeccionConfiguracion = 'general' | 'seguridad' | 'correo' | 'apiKeys';
+type SeccionConfiguracion = 'general' | 'seguridad' | 'correo' | 'apiKeys' | 'sonidos';
 
 @Component({
   selector: 'app-configuracion-seguridad',
@@ -25,6 +26,7 @@ type SeccionConfiguracion = 'general' | 'seguridad' | 'correo' | 'apiKeys';
 })
 export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
   seccionActiva: SeccionConfiguracion = 'seguridad';
+  esAdmin: boolean = true;
 
   config: ConfiguracionSeguridad = {
     tiempo_inactividad_minutos: '',
@@ -56,6 +58,9 @@ export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
   errorDinamicas: string = '';
   dinamicasCargadas: boolean = false;
 
+  // ===== Preferencia local de sonidos =====
+  sonidoHabilitado: boolean = true;
+
   // Secretos "write-only": solo se envían si el administrador escribe uno nuevo.
   smtpPasswordNueva: string = '';
   jsonpeApiKeyNueva: string = '';
@@ -72,13 +77,32 @@ export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
     private configService: ConfiguracionService,
     private authService: AuthService,
     private router: Router,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private soundService: SoundService
   ) { }
 
   ngOnInit(): void {
+    this.esAdmin = this.authService.isAdmin();
+    if (!this.esAdmin) {
+      this.seccionActiva = 'sonidos';
+      this.sonidoHabilitado = this.soundService.habilitado;
+      return;
+    }
     this.seccionActiva = this.router.url.includes('/configuracion/correo')
       ? 'correo'
       : 'seguridad';
+    this.sonidoHabilitado = this.soundService.habilitado;
+  }
+
+  cambiarSonidos(): void {
+    this.soundService.setHabilitado(this.sonidoHabilitado);
+    if (this.sonidoHabilitado) {
+      this.soundService.play('exito');
+    }
+  }
+
+  probarSonido(): void {
+    this.soundService.play('exito');
   }
 
   ngAfterViewInit(): void {
@@ -94,6 +118,7 @@ export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
 
   cambiarSeccion(seccion: SeccionConfiguracion): void {
     if (seccion === this.seccionActiva) return;
+    if (!this.esAdmin && seccion !== 'sonidos') return;
     this.seccionActiva = seccion;
     if (seccion === 'general' && !this.generalCargada) {
       this.cargarGeneral();
@@ -400,26 +425,42 @@ export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
       return;
     }
 
+    const confirmacion = await Swal.fire({
+      icon: 'question',
+      title: '¿Guardar y aplicar cambios?',
+      text: 'Las credenciales y parámetros se actualizarán de inmediato.',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, guardar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#2563eb',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      customClass: { popup: 'swal-farmaceutico' }
+    });
+    if (!confirmacion.isConfirmed) return;
+
     this.guardandoDinamicas = true;
     this.cdr.detectChanges();
 
-    const guardado = await this.ejecutarGuardadoConVerificacion(valores);
+    try {
+      await firstValueFrom(this.configService.guardarConfiguracionesDirecto(valores));
+      this.limpiarSecretos();
+      this.cargarDinamicas();
 
-    this.guardandoDinamicas = false;
-    this.cdr.detectChanges();
-    if (!guardado) return;
-
-    this.limpiarSecretos();
-    this.cargarDinamicas();
-
-    Swal.fire({
-      icon: 'success',
-      title: 'Configuración aplicada',
-      text: 'Los cambios se aplicaron sin reiniciar el servidor.',
-      timer: 2200,
-      showConfirmButton: false,
-      customClass: { popup: 'swal-farmaceutico' }
-    });
+      Swal.fire({
+        icon: 'success',
+        title: 'Configuración aplicada',
+        text: 'Los cambios se aplicaron sin reiniciar el servidor.',
+        timer: 2200,
+        showConfirmButton: false,
+        customClass: { popup: 'swal-farmaceutico' }
+      });
+    } catch (err) {
+      this.mostrarError(err, 'No se pudieron guardar las configuraciones.');
+    } finally {
+      this.guardandoDinamicas = false;
+      this.cdr.detectChanges();
+    }
   }
 
   /**
@@ -515,9 +556,6 @@ export class ConfiguracionSeguridadComponent implements OnInit, AfterViewInit {
     const expiracion = Number(this.dinamicas.jwtExpiracion);
     if (!Number.isFinite(expiracion) || expiracion <= 0) {
       return 'La expiración del JWT debe ser un número positivo en milisegundos (ej. 86400000).';
-    }
-    if (!(this.dinamicas.cloudinaryCloudName || '').trim()) {
-      return 'El cloud-name de Cloudinary es obligatorio.';
     }
     return null;
   }

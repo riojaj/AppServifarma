@@ -25,6 +25,33 @@
   border-bottom-color: #3b82f6;
 }
 
+.sonido-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.sonido-switch .form-check-input {
+  width: 2.6rem;
+  height: 1.4rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+.sonido-switch .form-check-input:checked {
+  background-color: #2563eb;
+  border-color: #2563eb;
+}
+
+.sonido-switch .form-check-label {
+  cursor: pointer;
+  color: #1e293b;
+}
+
 /* ============================================================
    CONTENEDOR PRINCIPAL
    ============================================================ */

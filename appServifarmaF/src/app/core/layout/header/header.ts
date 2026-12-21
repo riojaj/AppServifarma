@@ -1,10 +1,11 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule, Router } from '@angular/router';
+import { Router, RouterModule, NavigationEnd } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../auth';
 import { AlertaService } from '../../services/alerta';
 import { NotificacionService } from '../../services/notificacion';
+import { SoundService } from '../../services/sound';
 import {
   AlertasResumen,
   AlertaSistema,
@@ -24,14 +25,66 @@ export class HeaderComponent implements OnInit, OnDestroy {
   rol = '';
   resumen: AlertasResumen | null = null;
   panelAbierto = false;
+  usuarioAbierto = false;
   procesando = false;
+  migas: { etiqueta: string; enlace: string }[] = [];
 
   private suscripcion?: Subscription;
+
+  private readonly etiquetasRuta: Record<string, string> = {
+    dashboard: 'Dashboard',
+    'dashboard-gerencial': 'Panel Gerencial',
+    alertas: 'Alertas',
+    'movimientos-stock': 'Movimientos de Stock',
+    ubicaciones: 'Gestión de Ubicaciones',
+    transferencias: 'Transferencias',
+    clientes: 'Clientes',
+    caja: 'Caja',
+    devoluciones: 'Devoluciones',
+    fabricantes: 'Fabricantes',
+    categorias: 'Categorías',
+    proveedores: 'Proveedores',
+    productos: 'Productos',
+    lotes: 'Lotes',
+    'lotes/proximos-a-vencer': 'Próximos a Vencer',
+    compras: 'Gestión de Compras',
+    'compras/reposicion': 'Reposición',
+    'compras/ordenes': 'Órdenes de Compra',
+    'compras/recepcion': 'Recepción de Compra',
+    ventas: 'Ventas',
+    'ventas/listar': 'Listar Ventas',
+    demanda: 'Demanda',
+    'demanda/listar': 'Listar Demanda',
+    reportes: 'Reportes',
+    'reportes/rentabilidad': 'Rentabilidad',
+    'reportes/digemit': 'DIGEMIT',
+    'reportes/rotacion-permanencia': 'Rotación y Permanencia',
+    'reportes/estadisticas': 'Estadísticas',
+    auditoria: 'Auditoría',
+    'auditoria/registros': 'Registros',
+    'auditoria/resumen': 'Resumen',
+    'auditoria/comunicaciones': 'Comunicaciones',
+    usuarios: 'Usuarios',
+    configuracion: 'Configuración',
+    'configuracion/seguridad': 'Seguridad',
+    'configuracion/correo': 'Correo'
+  };
+
+  private readonly etiquetasSegmento: Record<string, string> = {
+    listar: 'Listar',
+    nueva: 'Nueva',
+    nuevo: 'Nuevo',
+    editar: 'Editar',
+    detalle: 'Detalle',
+    resumen: 'Resumen',
+    registros: 'Registros'
+  };
 
   constructor(
     private authService: AuthService,
     private alertaService: AlertaService,
     private notificacionService: NotificacionService,
+    private soundService: SoundService,
     private router: Router,
     private elementRef: ElementRef<HTMLElement>
   ) {}
@@ -42,6 +95,49 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.suscripcion = this.alertaService.resumen$.subscribe(resumen => {
       this.resumen = resumen;
     });
+    this.suscripcion.add(
+      this.router.events.subscribe(evento => {
+        if (evento instanceof NavigationEnd) {
+          this.construirMigas(evento.urlAfterRedirects);
+        }
+      })
+    );
+    this.construirMigas(this.router.url);
+  }
+
+  private construirMigas(url: string): void {
+    const ruta = url.split('?')[0].split('#')[0];
+    const segmentos = ruta.split('/').filter(Boolean);
+    const migas: { etiqueta: string; enlace: string }[] = [];
+    let acumulado = '';
+
+    segmentos.forEach(segmento => {
+      const anterior = acumulado;
+      acumulado = acumulado ? `${acumulado}/${segmento}` : segmento;
+      const esId = /^\d+$/.test(segmento);
+      let etiqueta: string;
+
+      if (esId) {
+        etiqueta = anterior === 'compras/ordenes' ? `Orden #${segmento}` : `#${segmento}`;
+      } else {
+        etiqueta =
+          this.etiquetasRuta[acumulado] ||
+          this.etiquetasSegmento[segmento] ||
+          this.capitalizar(segmento.replace(/-/g, ' '));
+      }
+
+      migas.push({ etiqueta, enlace: '/' + acumulado });
+    });
+
+    this.migas = migas;
+  }
+
+  private capitalizar(texto: string): string {
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+  }
+
+  reproducirClick(): void {
+    this.soundService.play('click');
   }
 
   ngOnDestroy(): void {
@@ -50,11 +146,25 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   @HostListener('document:click', ['$event'])
   cerrarAlHacerClicFuera(event: MouseEvent): void {
-    if (!this.panelAbierto) {
-      return;
+    const objetivo = event.target as Node;
+    if (this.panelAbierto) {
+      const panel = this.elementRef.nativeElement.querySelector('.notificacion-wrap');
+      if (panel && !panel.contains(objetivo)) {
+        this.panelAbierto = false;
+      }
     }
-    const panel = this.elementRef.nativeElement.querySelector('.notificacion-wrap');
-    if (panel && !panel.contains(event.target as Node)) {
+    if (this.usuarioAbierto) {
+      const dropdown = this.elementRef.nativeElement.querySelector('.usuario-dropdown');
+      if (dropdown && !dropdown.contains(objetivo)) {
+        this.usuarioAbierto = false;
+      }
+    }
+  }
+
+  toggleUsuario(event: Event): void {
+    event.stopPropagation();
+    this.usuarioAbierto = !this.usuarioAbierto;
+    if (this.usuarioAbierto) {
       this.panelAbierto = false;
     }
   }
@@ -63,6 +173,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     event.stopPropagation();
     this.panelAbierto = !this.panelAbierto;
     if (this.panelAbierto) {
+      this.usuarioAbierto = false;
       this.alertaService.refrescarResumen();
     }
   }
@@ -171,6 +282,8 @@ export class HeaderComponent implements OnInit, OnDestroy {
   }
 
   logout(): void {
+    this.soundService.play('click');
+    this.usuarioAbierto = false;
     this.authService.logout();
     this.router.navigate(['/login']);
   }

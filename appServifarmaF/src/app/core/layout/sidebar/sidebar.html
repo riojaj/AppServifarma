@@ -7,17 +7,8 @@
     <span class="brand-text">ServiFarma</span>
   </div>
 
-  <!-- Usuario -->
-  <div class="sidebar-user">
-    <i class="bi bi-person-circle"></i>
-    <div>
-      <div class="user-name">{{ nombreCompleto }}</div>
-      <small class="user-role">{{ rol }}</small>
-    </div>
-  </div>
-
   <!-- Menú de navegación -->
-  <nav class="sidebar-nav">
+  <nav class="sidebar-nav" (click)="reproducirClick()">
 
     <!-- ===== SECCIÓN PRINCIPAL (todos) ===== -->
     <a routerLink="/dashboard" routerLinkActive="active" class="nav-item">
@@ -111,12 +102,12 @@
       <a routerLink="/usuarios" routerLinkActive="active" class="nav-item">
         <i class="bi bi-people-fill"></i> <span>Usuarios</span>
       </a>
-
-      <!-- Configuración (solo admin) -->
-      <a routerLink="/configuracion/seguridad" routerLinkActive="active" class="nav-item">
-        <i class="bi bi-gear-fill"></i> <span>Configuración</span>
-      </a>
     </ng-container>
+
+    <!-- Configuración (admin y vendedor: el vendedor solo gestiona sonidos) -->
+    <a *ngIf="puedeDevolver" routerLink="/configuracion/seguridad" routerLinkActive="active" class="nav-item">
+      <i class="bi bi-gear-fill"></i> <span>Configuración</span>
+    </a>
 
   </nav>
 

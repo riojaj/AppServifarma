@@ -6,34 +6,44 @@
       <h2 class="fw-bold mb-0 titulo-principal">
         <i class="bi bi-gear-fill me-2" style="color: #2563eb;"></i> Configuración
       </h2>
-      <p class="text-muted small mb-0">Administra la seguridad del sistema, el envío de correos y las API keys</p>
+      <p class="text-muted small mb-0">
+        {{ esAdmin ? 'Administra la seguridad del sistema, el envío de correos y las API keys' : 'Activa o desactiva los sonidos del sistema' }}
+      </p>
     </div>
   </div>
 
   <!-- ======== PESTAÑAS ======== -->
   <ul class="nav nav-tabs configuracion-tabs mb-4">
+    <ng-container *ngIf="esAdmin">
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="seccionActiva === 'general'"
+                (click)="cambiarSeccion('general')">
+          <i class="bi bi-building me-1"></i> General
+        </button>
+      </li>
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="seccionActiva === 'seguridad'"
+                (click)="cambiarSeccion('seguridad')">
+          <i class="bi bi-shield-lock me-1"></i> Seguridad
+        </button>
+      </li>
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="seccionActiva === 'correo'"
+                (click)="cambiarSeccion('correo')">
+          <i class="bi bi-envelope-at me-1"></i> Correo
+        </button>
+      </li>
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="seccionActiva === 'apiKeys'"
+                (click)="cambiarSeccion('apiKeys')">
+          <i class="bi bi-key me-1"></i> Correo y API Keys
+        </button>
+      </li>
+    </ng-container>
     <li class="nav-item">
-      <button type="button" class="nav-link" [class.active]="seccionActiva === 'general'"
-              (click)="cambiarSeccion('general')">
-        <i class="bi bi-building me-1"></i> General
-      </button>
-    </li>
-    <li class="nav-item">
-      <button type="button" class="nav-link" [class.active]="seccionActiva === 'seguridad'"
-              (click)="cambiarSeccion('seguridad')">
-        <i class="bi bi-shield-lock me-1"></i> Seguridad
-      </button>
-    </li>
-    <li class="nav-item">
-      <button type="button" class="nav-link" [class.active]="seccionActiva === 'correo'"
-              (click)="cambiarSeccion('correo')">
-        <i class="bi bi-envelope-at me-1"></i> Correo
-      </button>
-    </li>
-    <li class="nav-item">
-      <button type="button" class="nav-link" [class.active]="seccionActiva === 'apiKeys'"
-              (click)="cambiarSeccion('apiKeys')">
-        <i class="bi bi-key me-1"></i> Correo y API Keys
+      <button type="button" class="nav-link" [class.active]="seccionActiva === 'sonidos'"
+              (click)="cambiarSeccion('sonidos')">
+        <i class="bi bi-volume-up me-1"></i> Sonidos
       </button>
     </li>
   </ul>
@@ -306,7 +316,7 @@
         <h4 class="fw-bold mb-0">Correo y API Keys</h4>
         <p class="text-muted small mb-0">
           Edita credenciales y parámetros sin reiniciar el servidor.
-          Al guardar se exige doble verificación (contraseña + código por correo).
+          Los campos secretos solo se sobrescriben si escribes un valor nuevo.
         </p>
       </div>
       <button class="btn-seguridad-recargar" (click)="cargarDinamicas()" [disabled]="cargandoDinamicas || guardandoDinamicas">
@@ -484,7 +494,7 @@
     </div>
 
     <div class="alert-seguridad mt-4" *ngIf="!cargandoDinamicas && !errorDinamicas">
-      <i class="bi bi-lock me-2"></i>
+      <i class="bi bi-shield-lock me-2"></i>
       <div>
         <strong>Claves protegidas:</strong> datasource, jpa, server.port y jwt.secret no se pueden editar desde aquí.
         Los secretos se guardan cifrados en la base de datos y nunca se devuelven al navegador.
@@ -494,5 +504,61 @@
   </ng-container>
 
   <app-configuracion-correo *ngIf="seccionActiva === 'correo'"></app-configuracion-correo>
+
+  <!-- ============================================================
+       PESTAÑA: SONIDOS
+       ============================================================ -->
+  <ng-container *ngIf="seccionActiva === 'sonidos'">
+    <div class="mb-4">
+      <h4 class="fw-bold mb-0">Sonidos</h4>
+      <p class="text-muted small mb-0">
+        Activa o desactiva los sonidos suaves que acompañan las acciones y notificaciones
+      </p>
+    </div>
+
+    <div class="card seccion-card shadow-sm border-0 rounded-4">
+      <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="seccion-icono">
+              <i class="bi" [ngClass]="sonidoHabilitado ? 'bi-volume-up-fill' : 'bi-volume-mute-fill'"></i>
+            </div>
+            <div>
+              <h6 class="fw-bold mb-0">Sonidos del sistema</h6>
+              <p class="text-muted small mb-0">
+                Reproduce avisos suaves al guardar, confirmar, eliminar o recibir notificaciones
+              </p>
+            </div>
+          </div>
+
+          <div class="form-check form-switch mb-0 sonido-switch">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              role="switch"
+              id="switchSonidos"
+              [(ngModel)]="sonidoHabilitado"
+              (ngModelChange)="cambiarSonidos()"
+            />
+            <label class="form-check-label fw-semibold" for="switchSonidos">
+              {{ sonidoHabilitado ? 'Activados' : 'Desactivados' }}
+            </label>
+          </div>
+        </div>
+
+        <div class="mt-4 d-flex flex-wrap gap-2">
+          <button type="button" class="btn-seguridad-guardar"
+                  [disabled]="!sonidoHabilitado" (click)="probarSonido()">
+            <i class="bi bi-play-fill me-1"></i> Probar sonido
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert-seguridad mt-4">
+      <i class="bi bi-info-circle me-2"></i>
+      <strong>Nota:</strong> esta preferencia se guarda en este navegador y se aplica de inmediato.
+    </div>
+  </ng-container>
 
 </div>

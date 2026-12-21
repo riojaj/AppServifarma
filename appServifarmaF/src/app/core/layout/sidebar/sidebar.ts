@@ -5,6 +5,7 @@ import { AuthService } from '../../auth';
 import { AlertaService } from '../../services/alerta';
 import { AlertasResumen } from '../../models/alerta.model';
 import { TransferenciaService } from '../../services/transferencia';
+import { SoundService } from '../../services/sound';
 
 @Component({
   selector: 'app-sidebar',
@@ -14,9 +15,6 @@ import { TransferenciaService } from '../../services/transferencia';
   styleUrls: ['./sidebar.css']
 })
 export class SidebarComponent implements OnInit, OnDestroy {
-  nombreCompleto: string = '';
-  usuario: string = '';
-  rol: string = '';
   isAdmin: boolean = false;
   puedeDevolver: boolean = false;
 
@@ -24,6 +22,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     private alertaService: AlertaService,
     private transferenciaService: TransferenciaService,
+    private soundService: SoundService,
     private router: Router
   ) {}
 
@@ -36,10 +35,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.usuario = this.authService.getUsuario() || '';
-    this.nombreCompleto = this.authService.getNombreCompleto?.() || this.usuario;
     const rolRaw = this.authService.getRol() || '';
-    this.rol = rolRaw.charAt(0).toUpperCase() + rolRaw.slice(1).toLowerCase();
     this.isAdmin = rolRaw.toUpperCase() === 'ADMIN';
     this.puedeDevolver = this.isAdmin || rolRaw.toUpperCase() === 'VENDEDOR';
     if (this.isAdmin) {
@@ -62,7 +58,12 @@ export class SidebarComponent implements OnInit, OnDestroy {
     return 'nivel-baja';
   }
 
+  reproducirClick(): void {
+    this.soundService.play('click');
+  }
+
   logout(): void {
+    this.soundService.play('click');
     this.authService.logout();
     this.router.navigate(['/login']);
   }

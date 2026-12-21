@@ -47,6 +47,22 @@ public class ConfigurationController {
         return ResponseEntity.ok(configurationService.obtenerConfiguraciones());
     }
 
+    /**
+     * Guarda y aplica configuraciones editables directamente (solo ADMIN,
+     * ya autenticado). Se mantiene el endpoint /guardar con doble verificación
+     * por compatibilidad.
+     */
+    @PutMapping
+    public ResponseEntity<MensajeResponse> actualizar(
+            @RequestBody java.util.Map<String, String> valores) {
+        Usuario admin = securityUtils.getUsuarioAutenticado();
+        configurationService.guardarConfiguraciones(valores);
+        log.info("Configuraciones dinámicas actualizadas por admin '{}': {}",
+                admin.getUsuario(), valores != null ? valores.keySet() : "[]");
+        return ResponseEntity.ok(new MensajeResponse(
+                "Configuración guardada y aplicada correctamente"));
+    }
+
     // ============================================================
     // CONFIGURACIÓN GENERAL DE LA EMPRESA
     // ============================================================
